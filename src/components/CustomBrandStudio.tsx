@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Check,
+  ClipboardPaste,
+  Image as ImageIcon,
   PackagePlus,
   Plus,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +27,12 @@ import type {
   PillShape,
   TimeSlotId,
 } from '../types/supplement';
-import { PillIllustration } from './AnimeArt';
+import {
+  parseSupplementLabelText,
+  preprocessImageForOcr,
+  SAMPLE_LABEL_OCR_TEXT,
+} from '../utils/labelParser';
+import { PillIllustration, VitaMascot } from './AnimeArt';
 
 interface CustomBrandStudioProps {
   customProducts: CustomProduct[];
@@ -54,6 +63,23 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
   onDeleteProduct,
 }) => {
   const [showForm, setShowForm] = useState(false);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+
+  // OCR State
+  const [ocrLang, setOcrLang] = useState<'eng' | 'chi_sim+eng'>('chi_sim+eng');
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState(0);
+  const [scanStage, setScanStage] = useState('');
+  const [previewImgUrl, setPreviewImgUrl] = useState<string | null>(null);
+  const [rawOcrText, setRawOcrText] = useState('');
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const albumInputRef = useRef<HTMLInputElement>(null);
+
+  // Form State
   const [brand, setBrand] = useState('');
   const [name, setName] = useState('');
   const [servingLabel, setServingLabel] = useState('1 粒 / 天');
@@ -66,11 +92,71 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     { key: 'vit_d3', name: '维生素 D3', amount: 1000, unit: 'IU' },
   ]);
 
+  const applyParsedResult = (text: string) => {
+    const parsed = parseSupplementLabelText(text);
+    setBrand(parsed.brand);
+    setName(parsed.name);
+    setServingLabel(parsed.servingLabel);
+    setPillShape(parsed.pillShape);
+    setAccentColor(parsed.accentColor);
+    setSlot(parsed.slot);
+    setTotalServings(parsed.totalServings);
+    setIngredients(parsed.ingredients);
+    setScanNotice(parsed.confidenceNote);
+    setShowForm(true);
+    setShowPasteBox(false);
+  };
+
+  const handlePhotoSelected = async (file?: File | null) => {
+    if (!file) return;
+    setScanError(null);
+    setScanNotice(null);
+    setIsScanning(true);
+    setScanProgress(8);
+    setScanStage('正在优化照片清晰度与对比度...');
+
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewImgUrl(objectUrl);
+
+    try {
+      const processedDataUrl = await preprocessImageForOcr(file);
+      setScanProgress(18);
+      setScanStage(
+        ocrLang === 'eng'
+          ? '正在加载英文成分表识别引擎...'
+          : '正在加载中英双语识别模型（首次约需数秒）...'
+      );
+
+      // Lazy-load tesseract.js so initial page load stays super lightweight
+      const Tesseract = await import('tesseract.js');
+      const result = await Tesseract.recognize(processedDataUrl, ocrLang, {
+        logger: (m) => {
+          if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+            setScanStage('正在逐行读取瓶身成分表与剂量...');
+            setScanProgress(Math.min(96, Math.round(35 + m.progress * 60)));
+          } else if (m.status?.includes('loading')) {
+            setScanProgress(26);
+          }
+        },
+      });
+
+      const extracted = result.data.text || '';
+      setRawOcrText(extracted);
+      setScanProgress(100);
+      setScanStage('识别完成！');
+      applyParsedResult(extracted);
+    } catch (err) {
+      console.error('OCR error:', err);
+      setScanError(
+        '照片识别遇到网络或图片格式问题，请重试拍一张光线充足的瓶身照片，或使用「粘贴成分文字」秒解析！'
+      );
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
   const addIngredientRow = () => {
-    setIngredients((prev) => [
-      ...prev,
-      { key: 'zinc', name: '元素锌', amount: 15, unit: 'mg' },
-    ]);
+    setIngredients((prev) => [...prev, { key: 'zinc', name: '元素锌', amount: 15, unit: 'mg' }]);
   };
 
   const updateIngredientRow = (index: number, patch: Partial<NutrientAmount>) => {
@@ -105,6 +191,8 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     setTotalServings(preset.totalServings);
     setNote(preset.note || '');
     setIngredients(preset.ingredients.map((i) => ({ ...i })));
+    setScanNotice(null);
+    setPreviewImgUrl(null);
     setShowForm(true);
   };
 
@@ -131,6 +219,9 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     setBrand('');
     setName('');
     setNote('');
+    setScanNotice(null);
+    setPreviewImgUrl(null);
+    setRawOcrText('');
     setIngredients([{ key: 'vit_d3', name: '维生素 D3', amount: 1000, unit: 'IU' }]);
   };
 
@@ -138,7 +229,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Custom Brand Bottle Cabinet */}
+      {/* Custom Brand Bottle Cabinet + Photo OCR Scanner */}
       <div className="duo-card" style={{ padding: 20 }}>
         <div
           style={{
@@ -155,23 +246,229 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
               <PackagePlus size={20} color="#1CB0F6" /> 我买的品牌补剂成分表（已添 {customProducts.length} 瓶）
             </h3>
             <p style={{ fontSize: 13, color: '#777777', marginTop: 2 }}>
-              把你手头买的 Swisse、Sports Research、Thorne 等单方或复合多维瓶身成分表录进来，系统自动帮你算总剂量防超标！
+              直接对准瓶身「成分表 (Supplement Facts)」拍照或传图，自动提取营养素与剂量，跨瓶算总摄入防超标！
             </p>
           </div>
-          <button
-            type="button"
-            className="duo-btn duo-btn-blue"
-            onClick={() => setShowForm((v) => !v)}
-          >
-            {showForm ? <X size={16} /> : <Plus size={16} />}
-            {showForm ? '收起录入面板' : '录入我买的品牌补剂'}
-          </button>
+        </div>
+
+        {/* Hidden native camera & photo file inputs */}
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            handlePhotoSelected(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={albumInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            handlePhotoSelected(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+
+        {/* Prominent Photo OCR & Quick Action Strip */}
+        <div
+          className="duo-card-sm"
+          style={{
+            padding: 14,
+            background: 'linear-gradient(135deg, #F1FAEB 0%, #FFFFFF 60%, #DDF4FF 100%)',
+            borderColor: '#B6F08A',
+            marginBottom: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={isScanning}
+                className="duo-btn duo-btn-green"
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                <Camera size={16} /> 📷 拍照识别瓶身
+              </button>
+              <button
+                type="button"
+                disabled={isScanning}
+                className="duo-btn duo-btn-blue"
+                onClick={() => albumInputRef.current?.click()}
+              >
+                <ImageIcon size={16} /> 从相册传图
+              </button>
+              <button
+                type="button"
+                disabled={isScanning}
+                className="duo-btn duo-btn-gold"
+                onClick={() => setShowPasteBox((v) => !v)}
+              >
+                <ClipboardPaste size={15} /> 粘贴成分文字
+              </button>
+              <button
+                type="button"
+                className="duo-btn"
+                onClick={() => setShowForm((v) => !v)}
+              >
+                {showForm ? <X size={15} /> : <Plus size={15} />}
+                {showForm ? '收起表单' : '手动填写'}
+              </button>
+            </div>
+
+            {/* OCR Language Speed Selector */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800 }}>
+              <span style={{ color: '#666666' }}>瓶身语言：</span>
+              <button
+                type="button"
+                onClick={() => setOcrLang('chi_sim+eng')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 99,
+                  border: '2px solid',
+                  borderColor: ocrLang === 'chi_sim+eng' ? '#58CC02' : '#E5E5E5',
+                  background: ocrLang === 'chi_sim+eng' ? '#D7FFB8' : '#FFFFFF',
+                  color: ocrLang === 'chi_sim+eng' ? '#2F7200' : '#777777',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                }}
+              >
+                中英双语
+              </button>
+              <button
+                type="button"
+                onClick={() => setOcrLang('eng')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 99,
+                  border: '2px solid',
+                  borderColor: ocrLang === 'eng' ? '#1CB0F6' : '#E5E5E5',
+                  background: ocrLang === 'eng' ? '#DDF4FF' : '#FFFFFF',
+                  color: ocrLang === 'eng' ? '#1899D6' : '#777777',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                }}
+              >
+                纯英文瓶(极速)
+              </button>
+            </div>
+          </div>
+
+          {/* Live OCR Scanning Progress Box */}
+          {isScanning && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 14,
+                border: '2px solid #84D8FF',
+                padding: 14,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                flexWrap: 'wrap',
+              }}
+            >
+              <VitaMascot mood="thinking" size={74} className="animate-float" />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontWeight: 900, fontSize: 14, marginBottom: 6, color: '#0B6FA4' }}>
+                  🔍 维小熊正在读取瓶身成分表... {scanProgress}%
+                </div>
+                <div className="progress-track" style={{ height: 14, marginBottom: 6 }}>
+                  <div className="progress-fill" style={{ width: `${scanProgress}%`, background: '#1CB0F6' }} />
+                </div>
+                <div style={{ fontSize: 12, color: '#777777', fontWeight: 700 }}>{scanStage}</div>
+              </div>
+              {previewImgUrl && (
+                <img
+                  src={previewImgUrl}
+                  alt="上传瓶身预览"
+                  style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 12, border: '2px solid #E5E5E5' }}
+                />
+              )}
+            </div>
+          )}
+
+          {scanError && (
+            <div
+              style={{
+                background: '#FFDFE0',
+                color: '#EA2B2B',
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 12.5,
+                fontWeight: 800,
+              }}
+            >
+              ⚠️ {scanError}
+            </div>
+          )}
+
+          {/* Paste Product Description / Label Text Box */}
+          {showPasteBox && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 14,
+                border: '2px solid #FFC800',
+                padding: 12,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 900 }}>
+                  📋 粘贴淘宝 / 京东 / iHerb 详情页的成分表文字，0.1 秒自动提取！
+                </span>
+                <button
+                  type="button"
+                  className="duo-btn"
+                  style={{ padding: '5px 10px', fontSize: 11.5 }}
+                  onClick={() => setPasteText(SAMPLE_LABEL_OCR_TEXT)}
+                >
+                  <Sparkles size={12} color="#FF9600" /> 填入示例鱼油成分表试试
+                </button>
+              </div>
+              <textarea
+                className="duo-input"
+                rows={4}
+                style={{ resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }}
+                placeholder="例如：Sports Research Omega-3，每份1粒，90粒装，EPA 690 mg，DHA 310 mg..."
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="duo-btn" style={{ padding: '7px 14px' }} onClick={() => setShowPasteBox(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!pasteText.trim()}
+                  className="duo-btn duo-btn-green"
+                  style={{ padding: '7px 16px' }}
+                  onClick={() => {
+                    setRawOcrText(pasteText);
+                    applyParsedResult(pasteText);
+                  }}
+                >
+                  <Wand2 size={15} /> 一键解析并填入表单
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Quick Popular Brand Presets */}
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: '#777777', marginBottom: 8 }}>
-            ⚡ 快捷模板（点击载入常见品牌成分表，支持二次修改）：
+            ⚡ 或直接点常见大牌预设（一键载入后可修改）：
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {BRAND_PRODUCT_PRESETS.map((preset) => (
@@ -189,7 +486,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
           </div>
         </div>
 
-        {/* Add Custom Brand Bottle Form */}
+        {/* Add Custom Brand Bottle Form (auto-filled by OCR / Paste / Preset) */}
         {showForm && (
           <form
             onSubmit={handleSave}
@@ -204,9 +501,33 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
               gap: 14,
             }}
           >
-            <div style={{ fontWeight: 900, fontSize: 15, color: '#0B6FA4' }}>
-              🏷️ 填写瓶身信息与营养成分表 (Supplement Facts)
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ fontWeight: 900, fontSize: 15, color: '#0B6FA4' }}>
+                🏷️ 核对瓶身信息与营养成分表 (Supplement Facts)
+              </div>
+              {previewImgUrl && (
+                <img
+                  src={previewImgUrl}
+                  alt="已扫描瓶身"
+                  style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 10, border: '2px solid #84D8FF' }}
+                />
+              )}
             </div>
+
+            {scanNotice && (
+              <div
+                style={{
+                  background: '#D7FFB8',
+                  color: '#2F7200',
+                  borderRadius: 12,
+                  padding: '9px 12px',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                }}
+              >
+                ✨ {scanNotice}
+              </div>
+            )}
 
             <div className="grid-3">
               <div>
@@ -329,10 +650,12 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   marginBottom: 10,
+                  flexWrap: 'wrap',
+                  gap: 8,
                 }}
               >
                 <span style={{ fontWeight: 900, fontSize: 13.5 }}>
-                  🧪 瓶身单份成分表（支持复合多维录入多行，自动跨瓶算安全上限）
+                  🧪 瓶身单份成分表（支持复合多维多行，自动跨瓶算安全上限）
                 </span>
                 <button
                   type="button"
@@ -424,6 +747,29 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
               </div>
             </div>
 
+            {rawOcrText && (
+              <details style={{ fontSize: 12, color: '#666666' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 800 }}>
+                  查看原始识别文字（如数字有误可直接在上方微调）
+                </summary>
+                <pre
+                  style={{
+                    marginTop: 6,
+                    padding: 10,
+                    background: '#FFFFFF',
+                    borderRadius: 10,
+                    border: '1.5px solid #E5E5E5',
+                    whiteSpace: 'pre-wrap',
+                    fontSize: 11.5,
+                    maxHeight: 140,
+                    overflowY: 'auto',
+                  }}
+                >
+                  {rawOcrText}
+                </pre>
+              </details>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="duo-btn" onClick={() => setShowForm(false)}>
                 取消
@@ -448,7 +794,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
               color: '#777777',
             }}
           >
-            还没有录入自购品牌瓶～可以点上方「快捷模板」或「录入我买的品牌补剂」试试跨瓶叠加检测！
+            还没有录入自购品牌瓶～点上方「📷 拍照识别瓶身」或「粘贴成分文字」3 秒自动填好！
           </div>
         ) : (
           <div className="grid-2">
@@ -509,7 +855,6 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Slot selector */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 800, color: '#777777' }}>时段：</span>
                   <select
@@ -526,7 +871,6 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                   </select>
                 </div>
 
-                {/* Parsed Supplement Facts Chips */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {prod.ingredients.map((ing, i) => (
                     <span
@@ -574,7 +918,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                 跨瓶每日营养素总摄入 & 安全上限 (UL) 审计
               </h3>
               <p style={{ fontSize: 12.5, color: '#777777', marginTop: 2 }}>
-                自动把「系统推荐补剂」与「你自添的品牌多维/单方」叠加求和，一眼看清有没有重复吃超标！
+                自动把「系统推荐补剂」与「自购品牌多维/单方」叠加求和，一眼看清有没有重复吃超标！
               </p>
             </div>
             <span
