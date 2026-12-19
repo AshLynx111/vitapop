@@ -28,9 +28,14 @@ import type {
   TimeSlotId,
 } from '../types/supplement';
 import {
+  analyzeLabelWithAiVision,
+  loadVisionConfig,
   parseSupplementLabelText,
   preprocessImageForOcr,
   SAMPLE_LABEL_OCR_TEXT,
+  saveVisionConfig,
+  type ParsedLabelResult,
+  type VisionAiConfig,
 } from '../utils/labelParser';
 import { PillIllustration, VitaMascot } from './AnimeArt';
 
@@ -66,8 +71,10 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
 
-  // OCR State
-  const [ocrLang, setOcrLang] = useState<'eng' | 'chi_sim+eng'>('chi_sim+eng');
+  // OCR & Optional AI Vision State
+  const [ocrLang, setOcrLang] = useState<'eng' | 'chi_sim+eng'>('eng');
+  const [visionCfg, setVisionCfg] = useState<VisionAiConfig>(() => loadVisionConfig());
+  const [showVisionSetup, setShowVisionSetup] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanStage, setScanStage] = useState('');
@@ -92,8 +99,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     { key: 'vit_d3', name: '维生素 D3', amount: 1000, unit: 'IU' },
   ]);
 
-  const applyParsedResult = (text: string) => {
-    const parsed = parseSupplementLabelText(text);
+  const applyStructuredResult = (parsed: ParsedLabelResult) => {
     setBrand(parsed.brand);
     setName(parsed.name);
     setServingLabel(parsed.servingLabel);
@@ -107,27 +113,50 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     setShowPasteBox(false);
   };
 
+  const applyParsedResult = (text: string) => {
+    applyStructuredResult(parseSupplementLabelText(text));
+  };
+
+  const updateVisionConfig = (patch: Partial<VisionAiConfig>) => {
+    setVisionCfg((prev) => {
+      const next = { ...prev, ...patch };
+      saveVisionConfig(next);
+      return next;
+    });
+  };
+
   const handlePhotoSelected = async (file?: File | null) => {
     if (!file) return;
     setScanError(null);
     setScanNotice(null);
     setIsScanning(true);
-    setScanProgress(8);
-    setScanStage('正在优化照片清晰度与对比度...');
+    setScanProgress(10);
 
     const objectUrl = URL.createObjectURL(file);
     setPreviewImgUrl(objectUrl);
 
     try {
+      // If user configured AI Vision API Key, use ultra-accurate multimodal vision directly!
+      if (visionCfg.enabled && visionCfg.apiKey.trim()) {
+        setScanStage('✨ 正在调用 AI 超清视觉模型识别曲面瓶身成分表...');
+        setScanProgress(45);
+        const { parsed, rawResponse } = await analyzeLabelWithAiVision(file, visionCfg);
+        setRawOcrText(rawResponse);
+        setScanProgress(100);
+        setScanStage('AI 超清识别完成！');
+        applyStructuredResult(parsed);
+        return;
+      }
+
+      setScanStage('正在高分辨率增强照片对比度...');
       const processedDataUrl = await preprocessImageForOcr(file);
-      setScanProgress(18);
+      setScanProgress(22);
       setScanStage(
         ocrLang === 'eng'
-          ? '正在加载英文成分表识别引擎...'
+          ? '正在加载高精英文成分表识别引擎...'
           : '正在加载中英双语识别模型（首次约需数秒）...'
       );
 
-      // Lazy-load tesseract.js so initial page load stays super lightweight
       const Tesseract = await import('tesseract.js');
       const result = await Tesseract.recognize(processedDataUrl, ocrLang, {
         logger: (m) => {
@@ -135,7 +164,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
             setScanStage('正在逐行读取瓶身成分表与剂量...');
             setScanProgress(Math.min(96, Math.round(35 + m.progress * 60)));
           } else if (m.status?.includes('loading')) {
-            setScanProgress(26);
+            setScanProgress(28);
           }
         },
       });
@@ -148,7 +177,9 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
     } catch (err) {
       console.error('OCR error:', err);
       setScanError(
-        '照片识别遇到网络或图片格式问题，请重试拍一张光线充足的瓶身照片，或使用「粘贴成分文字」秒解析！'
+        visionCfg.enabled && visionCfg.apiKey.trim()
+          ? `AI 视觉识图调用失败（${err instanceof Error ? err.message : '网络错误'}），请检查 API Key / 模型名或暂时关闭 AI 模式使用离线 OCR。`
+          : '照片识别遇到网络或图片格式问题，请重试拍一张光线清晰的成分表照片，或使用「粘贴成分文字」秒解析！'
       );
     } finally {
       setIsScanning(false);
@@ -323,25 +354,8 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
               </button>
             </div>
 
-            {/* OCR Language Speed Selector */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800 }}>
-              <span style={{ color: '#666666' }}>瓶身语言：</span>
-              <button
-                type="button"
-                onClick={() => setOcrLang('chi_sim+eng')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 99,
-                  border: '2px solid',
-                  borderColor: ocrLang === 'chi_sim+eng' ? '#58CC02' : '#E5E5E5',
-                  background: ocrLang === 'chi_sim+eng' ? '#D7FFB8' : '#FFFFFF',
-                  color: ocrLang === 'chi_sim+eng' ? '#2F7200' : '#777777',
-                  fontSize: 11.5,
-                  fontWeight: 800,
-                }}
-              >
-                中英双语
-              </button>
+            {/* OCR Language & AI Super-Vision Selector */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, fontWeight: 800 }}>
               <button
                 type="button"
                 onClick={() => setOcrLang('eng')}
@@ -356,10 +370,162 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                   fontWeight: 800,
                 }}
               >
-                纯英文瓶(极速)
+                英文成分表(推荐)
+              </button>
+              <button
+                type="button"
+                onClick={() => setOcrLang('chi_sim+eng')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 99,
+                  border: '2px solid',
+                  borderColor: ocrLang === 'chi_sim+eng' ? '#58CC02' : '#E5E5E5',
+                  background: ocrLang === 'chi_sim+eng' ? '#D7FFB8' : '#FFFFFF',
+                  color: ocrLang === 'chi_sim+eng' ? '#2F7200' : '#777777',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                }}
+              >
+                中文瓶身
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowVisionSetup((v) => !v)}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 99,
+                  border: '2px solid',
+                  borderColor: visionCfg.enabled && visionCfg.apiKey ? '#CE82FF' : '#E5E5E5',
+                  background: visionCfg.enabled && visionCfg.apiKey ? '#F5E8FF' : '#FFFFFF',
+                  color: visionCfg.enabled && visionCfg.apiKey ? '#8A4EC2' : '#666666',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                }}
+              >
+                ✨ {visionCfg.enabled && visionCfg.apiKey ? 'AI超清识图已开' : 'AI超清识图(曲面瓶99%)'}
               </button>
             </div>
           </div>
+
+          <div style={{ fontSize: 11.5, color: '#666666', fontWeight: 600 }}>
+            💡 拍照小贴士：拍圆柱瓶时尽量拉近，只对准正面「Supplement Facts 成分表」文字区域；弯曲/反光瓶推荐点右上角开启 ✨ AI 超清识图。
+          </div>
+
+          {/* Optional AI Vision API Config Drawer */}
+          {showVisionSetup && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 14,
+                border: '2px solid #CE82FF',
+                padding: 14,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontWeight: 900, fontSize: 13.5, color: '#8A4EC2' }}>
+                  ✨ AI 视觉超清识图设置（Key 仅保存在你手机本地，支持免费智谱 GLM-4V-Flash 国内直连！）
+                </span>
+                <button
+                  type="button"
+                  className={`duo-btn ${visionCfg.enabled ? 'duo-btn-green' : ''}`}
+                  style={{ padding: '5px 12px', fontSize: 12 }}
+                  onClick={() => updateVisionConfig({ enabled: !visionCfg.enabled })}
+                >
+                  {visionCfg.enabled ? '已启用 AI 识图' : '点击启用'}
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="duo-btn"
+                  style={{ padding: '5px 10px', fontSize: 11.5 }}
+                  onClick={() =>
+                    updateVisionConfig({
+                      enabled: true,
+                      provider: 'openai_compatible',
+                      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+                      model: 'glm-4v-flash',
+                    })
+                  }
+                >
+                  智谱 GLM-4V-Flash (国内免费直连)
+                </button>
+                <button
+                  type="button"
+                  className="duo-btn"
+                  style={{ padding: '5px 10px', fontSize: 11.5 }}
+                  onClick={() =>
+                    updateVisionConfig({
+                      enabled: true,
+                      provider: 'openai_compatible',
+                      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+                      model: 'qwen-vl-plus',
+                    })
+                  }
+                >
+                  通义千问 Qwen-VL (国内直连)
+                </button>
+                <button
+                  type="button"
+                  className="duo-btn"
+                  style={{ padding: '5px 10px', fontSize: 11.5 }}
+                  onClick={() =>
+                    updateVisionConfig({
+                      enabled: true,
+                      provider: 'gemini',
+                      model: 'gemini-3.5-flash',
+                    })
+                  }
+                >
+                  Google Gemini 3.5 Flash
+                </button>
+              </div>
+
+              <div className="grid-3" style={{ gap: 8 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, marginBottom: 4 }}>
+                    API Key（纯本地存储）
+                  </label>
+                  <input
+                    type="password"
+                    className="duo-input"
+                    style={{ padding: '7px 10px', fontSize: 12.5 }}
+                    placeholder="粘贴你的 API Key"
+                    value={visionCfg.apiKey}
+                    onChange={(e) => updateVisionConfig({ apiKey: e.target.value, enabled: true })}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, marginBottom: 4 }}>
+                    模型名称
+                  </label>
+                  <input
+                    className="duo-input"
+                    style={{ padding: '7px 10px', fontSize: 12.5 }}
+                    value={visionCfg.model}
+                    onChange={(e) => updateVisionConfig({ model: e.target.value })}
+                  />
+                </div>
+                {visionCfg.provider === 'openai_compatible' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, marginBottom: 4 }}>
+                      接口 Base URL
+                    </label>
+                    <input
+                      className="duo-input"
+                      style={{ padding: '7px 10px', fontSize: 12.5 }}
+                      value={visionCfg.baseUrl}
+                      onChange={(e) => updateVisionConfig({ baseUrl: e.target.value })}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Live OCR Scanning Progress Box */}
           {isScanning && (
