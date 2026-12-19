@@ -362,7 +362,7 @@ export function App() {
           }}
         >
           <img
-            src="/favicon.svg"
+            src="./favicon.svg"
             alt="VitaPop 维小熊 Icon"
             style={{ width: 42, height: 42, borderRadius: 12 }}
           />

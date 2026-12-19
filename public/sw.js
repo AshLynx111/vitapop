@@ -1,5 +1,5 @@
-const CACHE_NAME = 'vitapop-cache-v1';
-const CORE_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'vitapop-cache-v2';
+const CORE_ASSETS = ['./', './index.html', './favicon.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
