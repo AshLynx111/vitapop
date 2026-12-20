@@ -17,10 +17,11 @@ import type {
   UserProfile,
 } from '../types/supplement';
 
-/**
- * Filter food pairings according to the user's allergies & intolerances so we NEVER suggest
- * nuts to a nut-allergic user, fish to a seafood-allergic user, or yogurt to lactose-intolerant users!
- */
+const TEEN_BLOCKED_IDS = new Set(['coq10', 'creatine', 'curcumin', 'collagen', 'l_theanine']);
+const PREGNANCY_BLOCKED_IDS = new Set(['curcumin', 'l_theanine', 'creatine', 'coq10', 'collagen']);
+const BREASTFEEDING_BLOCKED_IDS = new Set(['curcumin', 'l_theanine', 'creatine']);
+const TTC_BLOCKED_IDS = new Set(['curcumin', 'l_theanine']);
+
 function filterFoodsForAllergies(foods: FoodItem[], allergies: AllergyIntolerance[]): FoodItem[] {
   const has = (a: AllergyIntolerance) => allergies.includes(a);
   const filtered = foods.filter((f) => {
@@ -33,7 +34,6 @@ function filterFoodsForAllergies(foods: FoodItem[], allergies: AllergyIntoleranc
 
   if (filtered.length > 0) return filtered;
 
-  // Safe universal fallbacks
   return [
     { name: '牛油果 / 橄榄油拌菜', iconKey: 'avocado', reason: '已避开你的过敏原，提供安全温和的天然油脂载体' },
     { name: '常温白开水 / 温和正餐', iconKey: 'water', reason: '安全百搭，温和助吸收' },
@@ -46,23 +46,34 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
   const hasSafety = (f: UserProfile['safetyFlags'][number]) => profile.safetyFlags.includes(f);
   const hasAllergy = (a: AllergyIntolerance) => (profile.allergies || []).includes(a);
 
+  const isUnder12 = profile.ageGroup === 'under-12';
+  const isTeen = profile.ageGroup === '12-17';
+  const stage = profile.sex === 'female' && !isUnder12 ? profile.femaleStage || 'none' : 'none';
+
   const results: RecommendationResult[] = SUPPLEMENTS.map((spec) => {
+    // 1. Under-12 pediatric hard guardrail: never recommend adult OTC stacks
+    if (isUnder12) {
+      return {
+        supplementId: spec.id,
+        tier: 'optional',
+        score: 0,
+        personalizedDose: '请遵儿科医生指导',
+        reasons: ['12 岁以下儿童不适用成人自助补剂方案'],
+        safetyNotice:
+          '👶 12 岁以下儿童生长代谢与成人差异极大，日常以均衡饮食为主；基础维 D3 (400 IU 滴剂) 或铁锌请在儿科医生指导下补充，切勿服用成人胶囊/片剂。',
+        blockedBySafety: true,
+      };
+    }
+
     let score = 10;
     const reasons: string[] = [];
     let personalizedDose = spec.defaultDose;
     let allergyNote: string | undefined;
+    let stageNote: string | undefined;
     let safetyNotice: string | undefined;
     let blockedBySafety = false;
 
-    // Safety guardrails
-    if (hasSafety('pregnancy')) {
-      if (spec.cautions.pregnancy === 'avoid') {
-        blockedBySafety = true;
-        safetyNotice = '孕期/哺乳期不建议自行使用该高浓度植物提取物，已自动移出推荐。';
-      } else if (spec.cautions.pregnancy === 'doctor') {
-        safetyNotice = '孕期/哺乳期请在产科医生指导下确认剂量。';
-      }
-    }
+    // 2. General medical guardrails
     if (hasSafety('anticoagulant') && spec.cautions.anticoagulant === 'doctor') {
       safetyNotice = '你标记了抗凝/处方药，使用前请先与医生确认（可能轻度影响凝血或代谢）。';
     }
@@ -73,19 +84,38 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       safetyNotice = '涉及甲状腺状况时，建议先与内分泌科医生核对成分与服用间隔。';
     }
 
+    // 3. Teen (12-17) adult-functional supplement filter
+    if (isTeen && TEEN_BLOCKED_IDS.has(spec.id)) {
+      blockedBySafety = true;
+      safetyNotice = '🛡️ 青少年安全护栏：12–17 岁发育期不建议自行使用此类成人功能型/草本补剂，已自动屏蔽。';
+    }
+
+    // 4. Female reproductive stage hard guardrails
+    if (stage === 'pregnancy' && PREGNANCY_BLOCKED_IDS.has(spec.id)) {
+      blockedBySafety = true;
+      safetyNotice = '🤰 孕期安全护栏：缺乏充分孕期临床安全数据，已自动移出推荐，请勿自行服用。';
+    } else if (stage === 'breastfeeding' && BREASTFEEDING_BLOCKED_IDS.has(spec.id)) {
+      blockedBySafety = true;
+      safetyNotice = '🍼 哺乳期安全护栏：该成分可能经乳汁分泌或缺乏哺乳期安全数据，已自动移出推荐。';
+    } else if (stage === 'trying_to_conceive' && TTC_BLOCKED_IDS.has(spec.id)) {
+      blockedBySafety = true;
+      safetyNotice = '🌱 备孕期安全护栏：备孕期不建议自行使用高浓度草本或非必需神经调节成分，已自动移出。';
+    }
+
+    // Base scoring by goals, lifestyle, and age
     switch (spec.id) {
       case 'vit_d3_k2': {
         if (profile.sunExposure === 'low') {
           score += 55;
           reasons.push('长期室内/少晒太阳，皮肤自身合成维生素 D 明显不足');
-          personalizedDose = '2000 IU D3 + 90 mcg K2';
+          personalizedDose = isTeen ? '800–1000 IU 维 D3' : '2000 IU D3 + 90 mcg K2';
         } else if (profile.sunExposure === 'moderate') {
           score += 32;
           reasons.push('日常日照有限，适量补充有助于维持理想维 D 水平');
-          personalizedDose = '1000–2000 IU D3 + 45–90 mcg K2';
+          personalizedDose = isTeen ? '600–800 IU 维 D3' : '1000–2000 IU D3 + 45–90 mcg K2';
         } else {
           score += 12;
-          personalizedDose = '1000 IU D3 (阴雨季/冬季维持)';
+          personalizedDose = isTeen ? '400–600 IU 维 D3' : '1000 IU D3 (阴雨季/冬季维持)';
         }
         if (hasGoal('immunity')) {
           score += 22;
@@ -93,7 +123,11 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         }
         if (hasGoal('bone_joint')) {
           score += 24;
-          reasons.push('D3 促钙吸收 + K2 引导钙进入骨骼');
+          reasons.push('D3 促钙吸收，守护骨骼发育与骨密度');
+        }
+        if (isTeen) {
+          score += 14;
+          reasons.push('🛡️ 青少年长高发育期促钙吸收的核心基础营养');
         }
         if (hasGoal('energy')) score += 10;
         if (hasAllergy('soy_gluten')) {
@@ -109,13 +143,17 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         }
         if (hasDiet('vegetarian') || hasAllergy('fish_shellfish')) {
           score += 30;
-          personalizedDose = '500–1000 mg (纯植物微藻油 EPA+DHA)';
+          personalizedDose = isTeen
+            ? '300–500 mg (纯植物微藻油 DHA)'
+            : '500–1000 mg (纯植物微藻油 EPA+DHA)';
           if (hasAllergy('fish_shellfish')) {
             allergyNote = '已为你自动切换为「无鱼类过敏原 · 微藻油 EPA+DHA」，完全避开深海鱼油与磷虾油！';
             reasons.unshift('🛡️ 海鲜/鱼类过敏专属替代：用微藻油安全补足 Omega-3');
           } else {
             reasons.push('素食饮食缺乏海产 EPA/DHA，推荐微藻油替代鱼油');
           }
+        } else if (isTeen) {
+          personalizedDose = '300–500 mg (青少年 DHA 优先，护眼用脑)';
         }
         if (hasGoal('eye_brain')) {
           score += 26;
@@ -137,7 +175,9 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         if (hasGoal('sleep')) {
           score += 55;
           reasons.push('甘氨酸镁温和助眠不腹泻，睡前舒缓紧绷神经');
-          personalizedDose = '250–300 mg (元素镁)';
+          personalizedDose = isTeen ? '100–150 mg (元素镁)' : '250–300 mg (元素镁)';
+        } else if (isTeen) {
+          personalizedDose = '100–150 mg (元素镁)';
         }
         if (profile.caffeine === 'heavy') {
           score += 24;
@@ -157,6 +197,9 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
 
       case 'vit_b_complex': {
+        if (isTeen) {
+          personalizedDose = '青少年低剂量综合 B 族（避免超高剂量成人片）';
+        }
         if (hasGoal('energy')) {
           score += 48;
           reasons.push('活性 B 族直接参与能量代谢，改善白天犯困');
@@ -178,6 +221,9 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
 
       case 'vit_c': {
+        if (isTeen) {
+          personalizedDose = '100–250 mg (青少年日常安全量)';
+        }
         if (hasGoal('immunity')) {
           score += 42;
           reasons.push('换季防御经典基础，支持免疫屏障');
@@ -189,22 +235,27 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         if (hasDiet('takeout')) score += 20;
         if (profile.sex === 'female' && hasGoal('energy')) score += 12;
         if (hasAllergy('sensitive_stomach')) {
-          personalizedDose = '500 mg (酯化/非酸性缓释维 C)';
+          personalizedDose = isTeen ? '150–250 mg (非酸性温和维 C)' : '500 mg (酯化/非酸性缓释维 C)';
           allergyNote = '肠胃敏感专属：优先选「酯化维 C (Ester-C) 或抗坏血酸钙」，不刺激胃酸！';
         }
         break;
       }
 
       case 'lutein': {
+        if (isTeen) {
+          personalizedDose = '6–10 mg 叶黄素 + 1.2–2 mg 玉米黄质 (青少年护眼量)';
+          if (hasGoal('eye_brain')) score += 10;
+        }
         if (hasGoal('eye_brain')) {
           score += 58;
-          reasons.push('20mg:4mg 黄金配比，给长时间盯屏的双眼加蓝光盾');
+          reasons.push(isTeen ? '针对初高中生长时间看书/上网课护眼，已下调至青少年温和剂量' : '20mg:4mg 黄金配比，给长时间盯屏的双眼加蓝光盾');
         }
         if (hasDiet('takeout')) score += 10;
         break;
       }
 
       case 'probiotics': {
+        if (isTeen) personalizedDose = '100 亿 CFU (青少年/儿童友好菌株)';
         if (hasGoal('gut')) {
           score += 58;
           reasons.push('调节肠道菌群微生态与消化节律');
@@ -221,13 +272,14 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
 
       case 'zinc_picolinate': {
+        if (isTeen) personalizedDose = '8–10 mg 元素锌 (青少年温和量)';
         if (hasGoal('immunity')) {
           score += 34;
           reasons.push('支持免疫细胞活性与换季修护');
         }
         if (hasGoal('skin_hair')) {
           score += 30;
-          reasons.push('调节皮脂出油、修护痘痘与强韧发甲');
+          reasons.push('调节皮脂出油、修护青春痘与强韧发甲');
         }
         if (hasDiet('vegetarian')) score += 24;
         if (profile.sex === 'male' && hasGoal('fitness')) score += 18;
@@ -238,10 +290,11 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
 
       case 'iron_bisglycinate': {
-        if (profile.sex === 'female' && (profile.ageGroup === '18-29' || profile.ageGroup === '30-44')) {
+        if (profile.sex === 'female' && (isTeen || profile.ageGroup === '18-29' || profile.ageGroup === '30-44')) {
           score += 30;
-          reasons.push('育龄期女性容易出现隐性铁储备偏低与易乏力');
+          reasons.push(isTeen ? '青春期女生生长迅速且周期失血，容易出现隐性缺铁乏力' : '育龄期女性容易出现隐性铁储备偏低与易乏力');
           if (hasGoal('energy') || hasGoal('skin_hair')) score += 22;
+          if (isTeen) personalizedDose = '12–15 mg 温和螯合铁 (家长知情下按需补充)';
         }
         if (hasDiet('vegetarian')) {
           score += 26;
@@ -249,7 +302,7 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         }
         if (profile.sex === 'male') {
           score -= 8;
-          personalizedDose = '15–18 mg (按需温和补充)';
+          personalizedDose = isTeen ? '10–12 mg (仅确认缺铁时遵医嘱)' : '15–18 mg (按需温和补充)';
         }
         if (hasAllergy('sensitive_stomach')) {
           allergyNote = '肠胃敏感提示：甘氨酸螯合铁已是最温和形态，若仍怕刺激胃可改至早餐随餐（避开奶/咖啡）。';
@@ -295,9 +348,7 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
           reasons.push('小分子胶原肽配维 C，滋养皮肤弹性与发甲');
         }
         if (hasGoal('bone_joint')) score += 28;
-        if (profile.ageGroup === '30-44' || profile.ageGroup === '45-59' || profile.ageGroup === '60+') {
-          score += 12;
-        }
+        if (profile.ageGroup === '30-44' || profile.ageGroup === '45-59' || profile.ageGroup === '60+') score += 12;
         if (hasAllergy('fish_shellfish')) {
           allergyNote = '鱼类过敏提示：请避开「鱼鳞/深海鱼胶原」，认准牛骨源 (Bovine) 胶原蛋白肽！';
         }
@@ -317,6 +368,11 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
 
       case 'calcium_citrate': {
+        if (isTeen) {
+          score += 26;
+          personalizedDose = '300–400 mg 元素钙 (结合每日奶量调整)';
+          reasons.push('🛡️ 青少年骨骼快速生长期，奶量不足时柠檬酸钙温和补齐');
+        }
         if (hasGoal('bone_joint')) {
           score += 44;
           reasons.push('骨骼养护核心原料，柠檬酸钙不挑胃酸');
@@ -324,13 +380,14 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
         if (hasDiet('dairy_free') || hasDiet('vegetarian') || hasAllergy('dairy_lactose')) {
           score += 32;
           reasons.push('乳糖不耐/少喝奶时膳食钙容易不达标，柠檬酸钙温和补齐');
-          personalizedDose = '400–500 mg (元素钙)';
+          if (!isTeen) personalizedDose = '400–500 mg (元素钙)';
         }
         if (profile.ageGroup === '45-59' || profile.ageGroup === '60+') score += 20;
         break;
       }
 
       case 'vit_b12': {
+        if (isTeen) personalizedDose = '100–250 mcg 甲钴胺';
         if (hasDiet('vegetarian')) {
           score += 65;
           reasons.push('素食饮食几乎不含活性 B12，必补核心');
@@ -356,6 +413,103 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       }
     }
 
+    // 5. Female Stage Dynamic Modifiers (Menstruation / TTC / Pregnancy / Breastfeeding)
+    if (!blockedBySafety && stage !== 'none') {
+      if (stage === 'menstruation') {
+        if (spec.id === 'iron_bisglycinate') {
+          score += 38;
+          stageNote = '🩸 生理期养护：温和补足经期失血消耗，配维 C 吸收更佳、不易刺激肠胃。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'magnesium_glycinate') {
+          score += 28;
+          stageNote = '🩸 生理期养护：甘氨酸镁有助舒缓经前情绪紧绷与经期小腹肌肉痉挛。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'vit_b_complex') {
+          score += 16;
+          stageNote = '🩸 生理期养护：活性 B6 协同镁可缓解经前水肿与情绪波动。';
+        } else if (spec.id === 'omega3') {
+          stageNote = '🩸 生理期贴士：常规量有助舒缓经期炎症不适；若经量特别大，经期前两天可酌情减停。';
+        } else if (spec.id === 'curcumin') {
+          stageNote = '🩸 生理期贴士：高浓度姜黄素略具活血倾向，经量偏大期间建议暂缓服用。';
+        }
+      } else if (stage === 'trying_to_conceive') {
+        if (spec.id === 'vit_b_complex') {
+          score += 60;
+          personalizedDose = '活性叶酸 5-MTHF 400–800 mcg (活性复合 B 族)';
+          stageNote = '🌱 备孕头号刚需：建议提前 3 个月补足活性叶酸，支持早期胚胎神经管发育。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'omega3') {
+          score += 28;
+          personalizedDose = '500–1000 mg (高纯 DHA 微藻油或低重金属鱼油)';
+          stageNote = '🌱 备孕储备：提前储蓄纯净 DHA，为孕期打好营养底子。';
+        } else if (spec.id === 'vit_d3_k2') {
+          score += 22;
+          stageNote = '🌱 备孕支持：理想维 D 水平有助于生殖健康与骨量储备。';
+        } else if (spec.id === 'iron_bisglycinate') {
+          score += 25;
+          stageNote = '🌱 备孕储铁：提前补足铁仓库，减少孕中后期贫血乏力。';
+        }
+      } else if (stage === 'pregnancy') {
+        if (spec.id === 'vit_b_complex') {
+          score += 65;
+          personalizedDose = '活性叶酸 400–800 mcg (若已吃复合孕维请核对勿重复)';
+          stageNote = '🤰 孕期核心刚需：支持胎儿神经管发育；请与产科复合孕维（Prenatal）核对总量！';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'omega3') {
+          score += 52;
+          personalizedDose = '300–600 mg 纯净 DHA (微藻油或重金属检测鱼油)';
+          stageNote = '🤰 孕期脑眼发育：优先选高 DHA 低重金属配方，临产前 2 周请遵产科医嘱。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'iron_bisglycinate') {
+          score += 42;
+          personalizedDose = '18–25 mg 温和螯合铁 (结合产检铁蛋白调整)';
+          stageNote = '🤰 孕期血容量增加：螯合铁比传统硫酸亚铁温和得多，减少孕吐与便秘。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'calcium_citrate') {
+          score += 40;
+          personalizedDose = '300–500 mg 元素钙 (与铁剂错开 ≥2 小时)';
+          stageNote = '🤰 孕中晚期补钙：柠檬酸钙不挑胃酸，温和防抽筋与骨钙流失。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'vit_d3_k2') {
+          score += 36;
+          personalizedDose = '1000–2000 IU 维 D3 (K2 用量请先咨询产科医生)';
+          stageNote = '🤰 孕期维 D 支持：请合并计算复合孕维中已含的 D3 剂量。';
+        } else if (spec.id === 'magnesium_glycinate') {
+          score += 20;
+          personalizedDose = '200 mg 元素镁 (产科确认下缓解腿抽筋)';
+          stageNote = '🤰 孕期温和镁：有助缓解孕期小腿抽筋与浅睡，使用前请告知产科医生。';
+        }
+      } else if (stage === 'breastfeeding') {
+        if (spec.id === 'omega3') {
+          score += 55;
+          personalizedDose = '500–1000 mg (高纯 DHA 微藻油或纯净鱼油)';
+          stageNote = '🍼 哺乳期核心：母乳 DHA 浓度直接取决于妈妈摄入，助力宝宝脑眼发育！';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'calcium_citrate') {
+          score += 48;
+          personalizedDose = '500 mg 元素钙 (每日随餐，守护母体骨量)';
+          stageNote = '🍼 哺乳期防骨钙流失：哺乳每天经乳汁输出大量钙，务必帮妈妈补足！';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'vit_d3_k2') {
+          score += 42;
+          personalizedDose = '1000–2000 IU 维 D3';
+          stageNote = '🍼 哺乳期维 D：维持妈妈自身健康（宝宝仍需按儿科医嘱单独滴服维 D）。';
+          reasons.unshift(stageNote);
+        } else if (spec.id === 'iron_bisglycinate') {
+          score += 30;
+          personalizedDose = '18–25 mg 温和螯合铁';
+          stageNote = '🍼 产后恢复：温和补足分娩铁流失，改善产后疲惫与掉发。';
+        } else if (spec.id === 'vit_b_complex') {
+          score += 20;
+          stageNote = '🍼 哺乳期水溶性 B 族随乳汁消耗加快，可继续搭配复合孕产多维。';
+        }
+      }
+    }
+
+    if (isTeen && !blockedBySafety && !stageNote) {
+      stageNote = '🛡️ 青少年安全模式：已按 12–17 岁发育期安全参考量下调剂量，建议在家长知情下使用。';
+    }
+
     if (reasons.length === 0) reasons.push(spec.tagline);
 
     let tier: RecommendationResult['tier'] = 'optional';
@@ -375,6 +529,7 @@ export function evaluateRecommendations(profile: UserProfile): RecommendationRes
       personalizedDose,
       reasons,
       allergyNote,
+      stageNote,
       safetyNotice,
       blockedBySafety,
     };
@@ -400,8 +555,10 @@ function estimateBuiltInNutrients(
 
 export function auditCumulativeNutrients(
   stack: StackEntry[],
-  customProducts: CustomProduct[]
+  customProducts: CustomProduct[],
+  profile?: UserProfile
 ): NutrientTotalSummary[] {
+  const isTeen = profile?.ageGroup === '12-17';
   const map = new Map<
     NutrientKey,
     { name: string; unit: string; totalAmount: number; sources: Array<{ label: string; amount: number }> }
@@ -432,11 +589,11 @@ export function auditCumulativeNutrients(
 
   const summaries: NutrientTotalSummary[] = Array.from(map.entries()).map(([key, data]) => {
     const meta = NUTRIENT_META_MAP[key];
-    const ul = meta?.upperLimit ?? null;
+    const ul = isTeen && meta?.teenUpperLimit !== undefined ? meta.teenUpperLimit : meta?.upperLimit ?? null;
     let status: NutrientTotalSummary['status'] = 'safe';
     if (ul !== null) {
       if (data.totalAmount > ul) status = 'exceeds_ul';
-      else if (data.totalAmount >= ul * 0.8) status = 'near_ul';
+      else if (ul > 0 && data.totalAmount >= ul * 0.8) status = 'near_ul';
     }
     return {
       key,
@@ -461,27 +618,32 @@ export function buildInitialStack(
   recommendations: RecommendationResult[],
   profile?: UserProfile
 ): StackEntry[] {
+  if (profile?.ageGroup === 'under-12') return [];
+
   const candidates = recommendations.filter((r) => !r.blockedBySafety);
   const essentials = candidates.filter((r) => r.tier === 'essential');
   const boosts = candidates.filter((r) => r.tier === 'boost');
 
+  const maxInitial = profile?.ageGroup === '12-17' ? 4 : 5;
   const selectedIds = new Set<string>();
-  for (const r of essentials.slice(0, 5)) selectedIds.add(r.supplementId);
+  for (const r of essentials.slice(0, maxInitial)) selectedIds.add(r.supplementId);
   for (const r of boosts) {
-    if (selectedIds.size >= 5) break;
+    if (selectedIds.size >= maxInitial) break;
     selectedIds.add(r.supplementId);
   }
   if (selectedIds.size < 3) {
-    for (const fallbackId of ['vit_d3_k2', 'omega3', 'magnesium_glycinate']) {
+    for (const fallbackId of ['vit_d3_k2', 'omega3', 'calcium_citrate']) {
       if (selectedIds.size >= 3) break;
-      selectedIds.add(fallbackId);
+      if (candidates.some((c) => c.supplementId === fallbackId)) selectedIds.add(fallbackId);
     }
   }
 
   const hasIron = selectedIds.has('iron_bisglycinate');
   const hasCalcium = selectedIds.has('calcium_citrate');
   const hasZinc = selectedIds.has('zinc_picolinate');
-  const sensitiveStomach = Boolean(profile?.allergies?.includes('sensitive_stomach'));
+  const sensitiveStomach =
+    Boolean(profile?.allergies?.includes('sensitive_stomach')) ||
+    profile?.femaleStage === 'pregnancy';
 
   return Array.from(selectedIds).map((id) => {
     const spec = SUPPLEMENTS_MAP[id];
@@ -515,16 +677,22 @@ export function analyzeStackInteractions(
   const synergies: SynergyAlert[] = [];
   const conflicts: ConflictAlert[] = [];
 
-  const nutrientAudit = auditCumulativeNutrients(stack, customProducts);
+  const nutrientAudit = auditCumulativeNutrients(stack, customProducts, profile);
 
   for (const item of nutrientAudit) {
-    if (item.status === 'exceeds_ul' && item.upperLimit) {
+    if (item.status === 'exceeds_ul' && item.upperLimit !== null) {
       conflicts.push({
         id: `ul_exceed_${item.key}`,
         severity: 'warn',
-        title: `跨瓶超标预警：${item.name} 合计 ${item.totalAmount} ${item.unit}（上限 ${item.upperLimit}）`,
-        description: `来源叠加：${item.sources.map((s) => `${s.label} (${s.amount}${item.unit})`).join(' + ')}。`,
-        suggestion: '你同时启用了多瓶含相同成分的补剂，建议关闭或减半其中一瓶以免超标！',
+        title:
+          item.upperLimit === 0
+            ? `青少年禁忌成分预警：检测到 ${item.name} (${item.totalAmount}${item.unit})`
+            : `跨瓶超标预警：${item.name} 合计 ${item.totalAmount} ${item.unit}（${profile.ageGroup === '12-17' ? '青少年' : ''}上限 ${item.upperLimit}）`,
+        description: `来源：${item.sources.map((s) => `${s.label} (${s.amount}${item.unit})`).join(' + ')}。`,
+        suggestion:
+          item.upperLimit === 0
+            ? '12–17 岁未成年人不建议自行服用该成人功能型成分，建议暂停！'
+            : '你同时启用了多瓶含相同成分的补剂，建议关闭或减半其中一瓶以免超标！',
       });
     } else if (item.status === 'near_ul' && item.sources.length > 1 && item.upperLimit) {
       conflicts.push({
@@ -535,6 +703,18 @@ export function analyzeStackInteractions(
         suggestion: '可考虑精简重复单方，省钱又安全！',
       });
     }
+  }
+
+  // Pregnancy / Breastfeeding prenatal overlap hint
+  if (profile.sex === 'female' && (profile.femaleStage === 'pregnancy' || profile.femaleStage === 'breastfeeding')) {
+    conflicts.push({
+      id: 'stage_prenatal_check',
+      severity: 'info',
+      title: profile.femaleStage === 'pregnancy' ? '🤰 孕期复合孕维核对提醒' : '🍼 哺乳期产后营养核对提醒',
+      description: '如果你同时在吃医院/药房配的复合孕产多维（如爱乐维/玛特纳），里面通常已含叶酸、铁、维 D3。',
+      suggestion: '可以把你的复合孕维拍照录进「我买的品牌补剂」，系统就会自动帮你跨瓶合并计算防超标！',
+      autoResolved: true,
+    });
   }
 
   // Synergies
@@ -605,7 +785,7 @@ export function analyzeStackInteractions(
       id: 'syn_d3_calcium',
       pairNames: ['维生素 D3+K2', '柠檬酸钙'],
       title: '领钙入骨精准闭环',
-      description: 'D3 促吸收 + K2 精准引钙入骨，护骨必配！',
+      description: 'D3 促吸收 + 精准引钙入骨，青少年长高与孕哺护骨必配！',
       sameSlotBonus: false,
     });
   }
@@ -672,7 +852,6 @@ export function analyzeStackInteractions(
     }
   }
 
-  // Fish allergy check on custom products
   if ((profile.allergies || []).includes('fish_shellfish')) {
     for (const prod of customProducts.filter((p) => p.enabled)) {
       if (prod.name.includes('鱼油') || prod.name.includes('磷虾')) {
@@ -709,7 +888,9 @@ export function optimizeStackSlots(stack: StackEntry[], profile?: UserProfile): 
   const hasIron = activeIds.has('iron_bisglycinate');
   const hasZinc = activeIds.has('zinc_picolinate');
   const hasCollagen = activeIds.has('collagen');
-  const sensitiveStomach = Boolean(profile?.allergies?.includes('sensitive_stomach'));
+  const sensitiveStomach =
+    Boolean(profile?.allergies?.includes('sensitive_stomach')) ||
+    profile?.femaleStage === 'pregnancy';
 
   return stack.map((entry) => {
     const spec = SUPPLEMENTS_MAP[entry.supplementId];

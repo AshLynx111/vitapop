@@ -15,6 +15,7 @@ import { SLOT_META, SLOT_ORDER, SUPPLEMENTS, SUPPLEMENTS_MAP } from '../data/sup
 import type {
   ConflictAlert,
   CustomProduct,
+  FemaleStage,
   NutrientTotalSummary,
   RecommendationResult,
   StackEntry,
@@ -42,6 +43,7 @@ interface StackBuilderViewProps {
   onOptimizeSlots: () => void;
   onRetakeQuiz: () => void;
   onGoToHistory: () => void;
+  onChangeFemaleStage: (stage: FemaleStage) => void;
 }
 
 const TIER_LABEL: Record<
@@ -70,6 +72,7 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
   onOptimizeSlots,
   onRetakeQuiz,
   onGoToHistory,
+  onChangeFemaleStage,
 }) => {
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | 'essential' | 'boost' | 'optional'>('all');
@@ -132,6 +135,16 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
               <span className="duo-badge" style={{ background: '#DDF4FF', color: '#1899D6' }}>
                 启用 {activeStack.length} 款推荐 + {activeCustomCount} 瓶自购品牌
               </span>
+              {profile.ageGroup === '12-17' && (
+                <span className="duo-badge" style={{ background: '#FFF5CC', color: '#8A5600' }}>
+                  🛡️ 青少年安全降剂模式
+                </span>
+              )}
+              {profile.ageGroup === 'under-12' && (
+                <span className="duo-badge" style={{ background: '#FFDFE0', color: '#EA2B2B' }}>
+                  👶 12岁以下儿科保护模式
+                </span>
+              )}
             </div>
             <h2 style={{ fontSize: 22, marginBottom: 5 }}>我的补剂药箱 & 品牌成分表</h2>
             <p style={{ fontSize: 13, color: '#777777', fontWeight: 600, lineHeight: 1.5 }}>
@@ -150,10 +163,83 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
         </div>
       </div>
 
+      {/* Quick Female Stage Switcher (only shown for female users >= 12) */}
+      {profile.sex === 'female' && profile.ageGroup !== 'under-12' && (
+        <div
+          className="duo-card-sm"
+          style={{
+            padding: '12px 16px',
+            background: '#FFF8FA',
+            borderColor: '#FFC2D4',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 900, color: '#B5385A' }}>
+            🌸 女性周期/阶段快捷切换（自动同步安全禁忌与剂量）：
+          </span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(
+              [
+                ['none', '日常期'],
+                ['menstruation', '🩸 生理期'],
+                ['trying_to_conceive', '🌱 备孕期'],
+                ['pregnancy', '🤰 孕期'],
+                ['breastfeeding', '🍼 哺乳期'],
+              ] as Array<[FemaleStage, string]>
+            )
+              .filter(
+                ([st]) =>
+                  !(
+                    profile.ageGroup === '12-17' &&
+                    (st === 'trying_to_conceive' || st === 'pregnancy' || st === 'breastfeeding')
+                  )
+              )
+              .map(([st, label]) => {
+                const active = (profile.femaleStage || 'none') === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onChangeFemaleStage(st)}
+                    className={`duo-btn ${active ? 'duo-btn-green' : ''}`}
+                    style={{ padding: '6px 12px', fontSize: 12 }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* Under-12 Pediatric Notice */}
+      {profile.ageGroup === 'under-12' && (
+        <div
+          className="duo-card"
+          style={{
+            padding: 18,
+            background: '#FFF5CC',
+            borderColor: '#FFC800',
+            color: '#5C3D00',
+            fontSize: 13.5,
+            fontWeight: 700,
+            lineHeight: 1.6,
+          }}
+        >
+          👶 <strong>当前处于 12 岁以下儿童保护模式：</strong>
+          为确保未成年人用药与营养安全，系统已自动锁定全部成人自助补剂推荐。日常请以三餐食补为主，基础维 D3（如 400 IU 滴剂）或铁/锌/钙补充请务必遵儿科医生或专业营养师评估执行！
+        </div>
+      )}
+
       {/* Custom Brand Studio & Cross-Bottle UL Auditor */}
       <CustomBrandStudio
         customProducts={customProducts}
         nutrientAudit={nutrientAudit}
+        isTeen={profile.ageGroup === '12-17'}
         onAddProduct={onAddCustomProduct}
         onToggleProduct={onToggleCustomProduct}
         onUpdateProduct={onUpdateCustomProduct}
@@ -311,6 +397,12 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
                     </button>
                   </div>
 
+                  {rec?.stageNote && (
+                    <div style={{ fontSize: 12, fontWeight: 800, background: '#FFF0F5', color: '#B5385A', borderRadius: 10, padding: '7px 10px' }}>
+                      {rec.stageNote}
+                    </div>
+                  )}
+
                   {rec?.allergyNote && (
                     <div style={{ fontSize: 12, fontWeight: 800, background: '#FFF5CC', color: '#8A5600', borderRadius: 10, padding: '7px 10px' }}>
                       🛡️ {rec.allergyNote}
@@ -464,6 +556,9 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
                   {rec.reasons.map((r, i) => (
                     <div key={i} style={{ color: '#555555' }}>• {r}</div>
                   ))}
+                  {rec.stageNote && (
+                    <div style={{ color: '#B5385A', fontWeight: 800, marginTop: 4 }}>{rec.stageNote}</div>
+                  )}
                   {rec.allergyNote && (
                     <div style={{ color: '#9A6000', fontWeight: 800, marginTop: 4 }}>🛡️ {rec.allergyNote}</div>
                   )}

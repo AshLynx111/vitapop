@@ -280,7 +280,17 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
       )}
 
       {/* Daily Timeline Slots */}
-      {activeSlots.length === 0 ? (
+      {profile.ageGroup === 'under-12' && activeSlots.length === 0 ? (
+        <div className="duo-card" style={{ padding: 28, textAlign: 'center', background: '#FFFDF2', borderColor: '#FFC800' }}>
+          <h3 style={{ fontSize: 18, marginBottom: 8 }}>👶 12 岁以下儿童儿科安全保护</h3>
+          <p style={{ fontSize: 13.5, color: '#5C3D00', lineHeight: 1.6, maxWidth: 560, margin: '0 auto 14px' }}>
+            12 岁以下儿童的补剂剂量高度依赖体重与发育曲线，维小熊不会自动推送成人胶囊方案。日常优先三餐食补，如需记录儿科医生开具的维 D3 滴剂等，可在「我的药箱」中手动录入按时打卡。
+          </p>
+          <button type="button" className="duo-btn duo-btn-gold" onClick={onGoToStack}>
+            查看说明或修改年龄段
+          </button>
+        </div>
+      ) : activeSlots.length === 0 ? (
         <div className="duo-card" style={{ padding: 36, textAlign: 'center' }}>
           <h3 style={{ fontSize: 18, marginBottom: 8 }}>还没有安排今日补剂</h3>
           <p style={{ fontSize: 13.5, color: '#777777', marginBottom: 16 }}>

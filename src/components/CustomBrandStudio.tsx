@@ -42,6 +42,7 @@ import { PillIllustration, VitaMascot } from './AnimeArt';
 interface CustomBrandStudioProps {
   customProducts: CustomProduct[];
   nutrientAudit: NutrientTotalSummary[];
+  isTeen?: boolean;
   onAddProduct: (product: CustomProduct) => void;
   onToggleProduct: (id: string) => void;
   onUpdateProduct: (id: string, patch: Partial<CustomProduct>) => void;
@@ -62,6 +63,7 @@ const COLOR_SWATCHES = ['#58CC02', '#1CB0F6', '#FF9600', '#CE82FF', '#FF4B4B', '
 export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
   customProducts,
   nutrientAudit,
+  isTeen = false,
   onAddProduct,
   onToggleProduct,
   onUpdateProduct,
@@ -1081,7 +1083,7 @@ export const CustomBrandStudio: React.FC<CustomBrandStudioProps> = ({
                 ) : (
                   <ShieldCheck size={20} color="#58CC02" />
                 )}
-                跨瓶每日营养素总摄入 & 安全上限 (UL) 审计
+                跨瓶每日营养素总摄入 & {isTeen ? '青少年安全上限 (UL)' : '安全上限 (UL)'} 审计
               </h3>
               <p style={{ fontSize: 12.5, color: '#777777', marginTop: 2 }}>
                 自动把「系统推荐补剂」与「自购品牌多维/单方」叠加求和，一眼看清有没有重复吃超标！

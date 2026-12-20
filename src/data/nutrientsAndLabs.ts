@@ -5,30 +5,31 @@ export interface NutrientMeta {
   name: string;
   defaultUnit: string;
   upperLimit: number | null;
+  teenUpperLimit?: number | null;
   ulNote: string;
   absorptionGroup: 'fat_soluble' | 'water_soluble' | 'mineral' | 'probiotic' | 'amino';
 }
 
 export const NUTRIENT_CATALOG: NutrientMeta[] = [
-  { key: 'vit_d3', name: '维生素 D3', defaultUnit: 'IU', upperLimit: 4000, ulNote: '成人耐受上限 4000 IU/天', absorptionGroup: 'fat_soluble' },
-  { key: 'vit_k2', name: '维生素 K2 (MK-7)', defaultUnit: 'mcg', upperLimit: null, ulNote: '安全性高，服抗凝药需遵医嘱', absorptionGroup: 'fat_soluble' },
-  { key: 'omega3_epa_dha', name: 'Omega-3 (EPA+DHA)', defaultUnit: 'mg', upperLimit: 3000, ulNote: '日常建议 ≤ 3000 mg EPA+DHA', absorptionGroup: 'fat_soluble' },
-  { key: 'magnesium', name: '元素镁', defaultUnit: 'mg', upperLimit: 350, ulNote: '补剂来源元素镁耐受上限 350 mg/天', absorptionGroup: 'mineral' },
-  { key: 'vit_c', name: '维生素 C', defaultUnit: 'mg', upperLimit: 2000, ulNote: '成人耐受上限 2000 mg/天', absorptionGroup: 'water_soluble' },
-  { key: 'zinc', name: '元素锌', defaultUnit: 'mg', upperLimit: 40, ulNote: '成人耐受上限 40 mg/天', absorptionGroup: 'mineral' },
-  { key: 'iron', name: '元素铁', defaultUnit: 'mg', upperLimit: 45, ulNote: '成人耐受上限 45 mg/天', absorptionGroup: 'mineral' },
-  { key: 'calcium', name: '元素钙', defaultUnit: 'mg', upperLimit: 2000, ulNote: '总钙耐受上限 2000 mg/天', absorptionGroup: 'mineral' },
-  { key: 'vit_b6', name: '维生素 B6', defaultUnit: 'mg', upperLimit: 50, ulNote: '长期建议 ≤ 50 mg/天', absorptionGroup: 'water_soluble' },
-  { key: 'vit_b12', name: '维生素 B12', defaultUnit: 'mcg', upperLimit: null, ulNote: '水溶性高安全度', absorptionGroup: 'water_soluble' },
-  { key: 'folate', name: '叶酸 (5-MTHF)', defaultUnit: 'mcg', upperLimit: 1000, ulNote: '合成叶酸上限 1000 mcg/天', absorptionGroup: 'water_soluble' },
-  { key: 'lutein', name: '叶黄素', defaultUnit: 'mg', upperLimit: 40, ulNote: '日常建议 ≤ 40 mg/天', absorptionGroup: 'fat_soluble' },
-  { key: 'coq10', name: '辅酶 Q10', defaultUnit: 'mg', upperLimit: 300, ulNote: '日常建议 100–200 mg/天', absorptionGroup: 'fat_soluble' },
-  { key: 'creatine', name: '一水肌酸', defaultUnit: 'g', upperLimit: 10, ulNote: '日常维持 3–5 g/天', absorptionGroup: 'amino' },
-  { key: 'collagen', name: '胶原蛋白肽', defaultUnit: 'g', upperLimit: null, ulNote: '日常 5–15 g/天', absorptionGroup: 'amino' },
-  { key: 'l_theanine', name: 'L-茶氨酸', defaultUnit: 'mg', upperLimit: 600, ulNote: '日常 200–400 mg/天', absorptionGroup: 'amino' },
-  { key: 'curcumin', name: '姜黄素', defaultUnit: 'mg', upperLimit: 1500, ulNote: '日常 500–1000 mg/天', absorptionGroup: 'fat_soluble' },
-  { key: 'probiotics', name: '益生菌活菌', defaultUnit: '亿CFU', upperLimit: null, ulNote: '日常 100–500 亿 CFU', absorptionGroup: 'probiotic' },
-  { key: 'other', name: '其他自定义成分', defaultUnit: 'mg', upperLimit: null, ulNote: '参考瓶身建议剂量', absorptionGroup: 'water_soluble' },
+  { key: 'vit_d3', name: '维生素 D3', defaultUnit: 'IU', upperLimit: 4000, teenUpperLimit: 2000, ulNote: '成人上限 4000 IU / 青少年建议 ≤ 2000 IU', absorptionGroup: 'fat_soluble' },
+  { key: 'vit_k2', name: '维生素 K2 (MK-7)', defaultUnit: 'mcg', upperLimit: null, teenUpperLimit: null, ulNote: '安全性高，服抗凝药需遵医嘱', absorptionGroup: 'fat_soluble' },
+  { key: 'omega3_epa_dha', name: 'Omega-3 (EPA+DHA)', defaultUnit: 'mg', upperLimit: 3000, teenUpperLimit: 1500, ulNote: '成人 ≤ 3000 mg / 青少年建议 ≤ 1500 mg', absorptionGroup: 'fat_soluble' },
+  { key: 'magnesium', name: '元素镁', defaultUnit: 'mg', upperLimit: 350, teenUpperLimit: 250, ulNote: '补剂来源元素镁成人上限 350 mg / 青少年 ≤ 250 mg', absorptionGroup: 'mineral' },
+  { key: 'vit_c', name: '维生素 C', defaultUnit: 'mg', upperLimit: 2000, teenUpperLimit: 1200, ulNote: '成人上限 2000 mg / 青少年上限 1200 mg', absorptionGroup: 'water_soluble' },
+  { key: 'zinc', name: '元素锌', defaultUnit: 'mg', upperLimit: 40, teenUpperLimit: 25, ulNote: '成人上限 40 mg / 青少年建议 ≤ 25 mg', absorptionGroup: 'mineral' },
+  { key: 'iron', name: '元素铁', defaultUnit: 'mg', upperLimit: 45, teenUpperLimit: 40, ulNote: '成人上限 45 mg / 青少年上限 40 mg', absorptionGroup: 'mineral' },
+  { key: 'calcium', name: '元素钙', defaultUnit: 'mg', upperLimit: 2000, teenUpperLimit: 2000, ulNote: '含饮食总钙耐受上限 2000 mg/天', absorptionGroup: 'mineral' },
+  { key: 'vit_b6', name: '维生素 B6', defaultUnit: 'mg', upperLimit: 50, teenUpperLimit: 30, ulNote: '成人长期 ≤ 50 mg / 青少年 ≤ 30 mg', absorptionGroup: 'water_soluble' },
+  { key: 'vit_b12', name: '维生素 B12', defaultUnit: 'mcg', upperLimit: null, teenUpperLimit: null, ulNote: '水溶性高安全度', absorptionGroup: 'water_soluble' },
+  { key: 'folate', name: '叶酸 (5-MTHF)', defaultUnit: 'mcg', upperLimit: 1000, teenUpperLimit: 800, ulNote: '合成叶酸成人上限 1000 mcg / 青少年 800 mcg', absorptionGroup: 'water_soluble' },
+  { key: 'lutein', name: '叶黄素', defaultUnit: 'mg', upperLimit: 40, teenUpperLimit: 20, ulNote: '成人 ≤ 40 mg / 青少年建议 ≤ 20 mg', absorptionGroup: 'fat_soluble' },
+  { key: 'coq10', name: '辅酶 Q10', defaultUnit: 'mg', upperLimit: 300, teenUpperLimit: 0, ulNote: '成人日常 100–200 mg，青少年不建议自用', absorptionGroup: 'fat_soluble' },
+  { key: 'creatine', name: '一水肌酸', defaultUnit: 'g', upperLimit: 10, teenUpperLimit: 0, ulNote: '成人维持 3–5 g，未成年人不建议自行服用', absorptionGroup: 'amino' },
+  { key: 'collagen', name: '胶原蛋白肽', defaultUnit: 'g', upperLimit: null, teenUpperLimit: null, ulNote: '成人日常 5–15 g', absorptionGroup: 'amino' },
+  { key: 'l_theanine', name: 'L-茶氨酸', defaultUnit: 'mg', upperLimit: 600, teenUpperLimit: 0, ulNote: '成人 200–400 mg，未成年人不建议自用', absorptionGroup: 'amino' },
+  { key: 'curcumin', name: '姜黄素', defaultUnit: 'mg', upperLimit: 1500, teenUpperLimit: 0, ulNote: '成人 500–1000 mg，未成年及孕哺期不建议使用', absorptionGroup: 'fat_soluble' },
+  { key: 'probiotics', name: '益生菌活菌', defaultUnit: '亿CFU', upperLimit: null, teenUpperLimit: null, ulNote: '日常 100–500 亿 CFU', absorptionGroup: 'probiotic' },
+  { key: 'other', name: '其他自定义成分', defaultUnit: 'mg', upperLimit: null, teenUpperLimit: null, ulNote: '参考瓶身建议剂量', absorptionGroup: 'water_soluble' },
 ];
 
 export const NUTRIENT_META_MAP: Record<NutrientKey, NutrientMeta> = Object.fromEntries(

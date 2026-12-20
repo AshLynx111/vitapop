@@ -1,6 +1,13 @@
 export type Sex = 'female' | 'male' | 'other';
 
-export type AgeGroup = '18-29' | '30-44' | '45-59' | '60+';
+export type AgeGroup = 'under-12' | '12-17' | '18-29' | '30-44' | '45-59' | '60+';
+
+export type FemaleStage =
+  | 'none'
+  | 'menstruation'
+  | 'trying_to_conceive'
+  | 'pregnancy'
+  | 'breastfeeding';
 
 export type GoalId =
   | 'energy'
@@ -65,6 +72,7 @@ export interface UserProfile {
   nickname: string;
   sex: Sex;
   ageGroup: AgeGroup;
+  femaleStage: FemaleStage;
   goals: GoalId[];
   sunExposure: SunExposure;
   dietHabits: DietHabit[];
@@ -197,6 +205,7 @@ export interface RecommendationResult {
   personalizedDose: string;
   reasons: string[];
   allergyNote?: string;
+  stageNote?: string;
   safetyNotice?: string;
   blockedBySafety?: boolean;
 }

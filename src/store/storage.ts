@@ -27,6 +27,7 @@ export function createDefaultProfile(): UserProfile {
     nickname: '元气冒险家',
     sex: 'female',
     ageGroup: '18-29',
+    femaleStage: 'none',
     goals: ['energy', 'sleep', 'eye_brain'],
     sunExposure: 'low',
     dietHabits: ['takeout', 'low_fish'],
@@ -73,10 +74,13 @@ export function loadAppState(): AppState {
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
     const fallback = createDefaultState();
+    const legacyPreg = parsed.profile?.safetyFlags?.includes('pregnancy');
     return {
       profile: {
         ...fallback.profile,
         ...(parsed.profile || {}),
+        femaleStage:
+          parsed.profile?.femaleStage || (legacyPreg ? 'pregnancy' : 'none'),
         allergies: Array.isArray(parsed.profile?.allergies) && parsed.profile.allergies.length > 0
           ? parsed.profile.allergies
           : ['none'],

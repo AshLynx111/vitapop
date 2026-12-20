@@ -7,6 +7,7 @@ import type {
   CaffeineHabit,
   DietHabit,
   ExerciseLevel,
+  FemaleStage,
   GoalId,
   SafetyFlag,
   Sex,
@@ -26,6 +27,23 @@ const STEP_TITLES = [
   { num: 2, title: '你最想提升哪些状态？', speech: '勾选 1～4 个你最关心的目标，我来按循证权重挑出最值得吃的！' },
   { num: 3, title: '日常晒太阳和饮食习惯', speech: '晒太阳、外卖、喝咖啡的习惯，会直接影响剂量和矿物质错峰方案哦！' },
   { num: 4, title: '有没有过敏、不耐受或忌口？', speech: '最后一步！告诉我你对哪些食物或成分敏感，我会自动帮你替换剂型并避开过敏随餐食材～' },
+];
+
+const AGE_OPTIONS: Array<[AgeGroup, string, string]> = [
+  ['under-12', '12 岁以下', '儿科安全提示'],
+  ['12-17', '12–17 岁', '青少年降剂模式'],
+  ['18-29', '18–29 岁', '青年'],
+  ['30-44', '30–44 岁', '轻熟龄'],
+  ['45-59', '45–59 岁', '熟龄'],
+  ['60+', '60+ 岁', '长辈养护'],
+];
+
+const FEMALE_STAGE_OPTIONS: Array<[FemaleStage, string, string]> = [
+  ['none', '日常非特殊期', '按常规女性营养需求推荐'],
+  ['menstruation', '🩸 生理期养护', '温和补铁 + 甘氨酸镁/B6 舒缓痛经与疲惫'],
+  ['trying_to_conceive', '🌱 备孕期', '活性叶酸 400–800mcg 核心必选 + DHA/铁储备'],
+  ['pregnancy', '🤰 孕期护航', '严格启用孕期白名单，排除草本并提醒核对孕维'],
+  ['breastfeeding', '🍼 哺乳期护航', '高 DHA + 补钙防骨量流失 + 维 D3，排除禁忌成分'],
 ];
 
 const ALLERGY_OPTIONS: Array<[AllergyIntolerance, string, string]> = [
@@ -169,22 +187,97 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
 
             <div>
               <label style={{ display: 'block', fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
-                年龄阶段
+                年龄阶段（12–17 岁自动启用青少年安全降剂量；12 岁以下提供儿科安全指引）
               </label>
-              <div className="grid-4">
-                {(['18-29', '30-44', '45-59', '60+'] as AgeGroup[]).map((age) => (
+              <div className="grid-3" style={{ gap: 8 }}>
+                {AGE_OPTIONS.map(([age, label, sub]) => (
                   <button
                     key={age}
                     type="button"
-                    onClick={() => setDraft({ ...draft, ageGroup: age })}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        ageGroup: age,
+                        femaleStage: age === 'under-12' ? 'none' : draft.femaleStage,
+                      })
+                    }
                     className={`duo-choice ${draft.ageGroup === age ? 'selected-green' : ''}`}
-                    style={{ textAlign: 'center', padding: '11px 10px', fontWeight: 800 }}
+                    style={{ textAlign: 'center', padding: '10px 8px' }}
                   >
-                    {age} 岁
+                    <div style={{ fontWeight: 900, fontSize: 14 }}>{label}</div>
+                    <div style={{ fontSize: 11.5, color: '#777777', fontWeight: 700, marginTop: 2 }}>{sub}</div>
                   </button>
                 ))}
               </div>
+
+              {draft.ageGroup === 'under-12' && (
+                <div
+                  className="duo-card-sm"
+                  style={{
+                    marginTop: 12,
+                    padding: 14,
+                    background: '#FFF5CC',
+                    borderColor: '#FFC800',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    lineHeight: 1.55,
+                    color: '#5C3D00',
+                  }}
+                >
+                  👶 <strong>12 岁以下儿童儿科安全提示：</strong>
+                  儿童肝肾代谢与体重差异大，切勿直接套用成人胶囊或片剂。日常以均衡三餐与奶蛋蔬果为主；基础营养（如维 D3 400 IU 滴剂、儿科铁/锌剂）请务必按体检生长曲线遵儿科医生指导补充！
+                </div>
+              )}
+
+              {draft.ageGroup === '12-17' && (
+                <div
+                  className="duo-card-sm"
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    background: '#DDF4FF',
+                    borderColor: '#84D8FF',
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    color: '#0B6FA4',
+                  }}
+                >
+                  🛡️ 已开启「青少年安全模式」：系统将自动屏蔽辅酶 Q10、肌酸、姜黄素、茶氨酸、胶原肽等成人功能补剂，并按 12–17 岁标准下调剂量与 UL 上限（建议在家长知情下使用）。
+                </div>
+              )}
             </div>
+
+            {draft.sex === 'female' && draft.ageGroup !== 'under-12' && (
+              <div>
+                <label style={{ display: 'block', fontWeight: 800, fontSize: 14, marginBottom: 8 }}>
+                  🌸 女性当前阶段（精准调整铁、叶酸、DHA、钙镁与孕哺安全禁忌）
+                </label>
+                <div className="grid-2" style={{ gap: 8 }}>
+                  {FEMALE_STAGE_OPTIONS.filter(
+                    ([st]) => !(draft.ageGroup === '12-17' && (st === 'trying_to_conceive' || st === 'pregnancy' || st === 'breastfeeding'))
+                  ).map(([stageKey, title, desc]) => {
+                    const selected = (draft.femaleStage || 'none') === stageKey;
+                    return (
+                      <button
+                        key={stageKey}
+                        type="button"
+                        onClick={() => setDraft({ ...draft, femaleStage: stageKey })}
+                        className={`duo-choice ${selected ? 'selected' : ''}`}
+                        style={{ padding: '11px 13px' }}
+                      >
+                        <div style={{ fontWeight: 900, fontSize: 14 }}>
+                          {selected ? '✓ ' : ''}
+                          {title}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#777777', fontWeight: 600, marginTop: 2 }}>
+                          {desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
@@ -421,8 +514,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {(
                   [
-                    ['none', '均无特殊情况'],
-                    ['pregnancy', '孕期 / 哺乳期'],
+                    ['none', '均无特殊用药/病史'],
                     ['anticoagulant', '正在服抗凝血/处方药'],
                     ['thyroid', '甲状腺注意事项'],
                     ['kidney', '肾脏/结石注意事项'],

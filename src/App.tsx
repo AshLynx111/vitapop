@@ -20,6 +20,7 @@ import { getRecentDateKeys, getTodayKey, loadAppState, saveAppState } from './st
 import type {
   AppState,
   CustomProduct,
+  FemaleStage,
   RecommendationResult,
   ReminderSettings,
   StackEntry,
@@ -133,6 +134,59 @@ export function App() {
     downloadIcsFile(ics, 'vitapop-daily-supplements.ics');
     if (state.reminders.soundEnabled) playPopChime();
     showToast(`📅 已一键导出 ${activeSlots.length} 个每日随餐提醒 (.ics)，点击文件即可写入系统日历！`);
+  };
+
+  const handleChangeFemaleStage = (nextStage: FemaleStage) => {
+    const nextProfile: UserProfile = { ...state.profile, femaleStage: nextStage };
+    const freshRecs = evaluateRecommendations(nextProfile);
+    const recMap = new Map(freshRecs.map((r) => [r.supplementId, r]));
+
+    setState((prev) => {
+      // Automatically disable newly blocked items (e.g. Curcumin in pregnancy) and refresh personalized doses
+      const updated = prev.stack.map((entry) => {
+        const rec = recMap.get(entry.supplementId);
+        if (!rec) return entry;
+        if (rec.blockedBySafety) return { ...entry, enabled: false };
+        return { ...entry, customDose: rec.personalizedDose };
+      });
+      // For pregnancy/breastfeeding/menstruation/TTC, ensure top essential (e.g. Folate/DHA/Iron) is ready if user has < 5 active
+      const activeCount = updated.filter((s) => s.enabled).length;
+      const existingIds = new Set(updated.map((s) => s.supplementId));
+      const extras: StackEntry[] = [];
+      if (nextStage !== 'none' && activeCount < 5) {
+        for (const r of freshRecs.filter((x) => !x.blockedBySafety && x.tier === 'essential')) {
+          if (activeCount + extras.length >= 5) break;
+          if (!existingIds.has(r.supplementId)) {
+            const spec = SUPPLEMENTS_MAP[r.supplementId];
+            if (spec) {
+              extras.push({
+                supplementId: spec.id,
+                enabled: true,
+                customDose: r.personalizedDose,
+                slot: spec.preferredSlot,
+                remainingServings: spec.defaultSupplyDays,
+                totalServings: spec.defaultSupplyDays,
+              });
+            }
+          }
+        }
+      }
+      return {
+        ...prev,
+        profile: nextProfile,
+        stack: optimizeStackSlots([...updated, ...extras], nextProfile),
+      };
+    });
+
+    const stageNames: Record<FemaleStage, string> = {
+      none: '日常期',
+      menstruation: '🩸 生理期养护',
+      trying_to_conceive: '🌱 备孕期',
+      pregnancy: '🤰 孕期安全护航',
+      breastfeeding: '🍼 哺乳期护航',
+    };
+    if (state.reminders.soundEnabled) playPopChime();
+    showToast(`🌸 已切换至「${stageNames[nextStage]}」，安全禁忌与推荐剂量已自动同步！`);
   };
 
   const handleCompleteAssessment = (newProfile: UserProfile) => {
@@ -490,6 +544,7 @@ export function App() {
                 onOptimizeSlots={handleOptimizeSlots}
                 onRetakeQuiz={() => setShowWizard(true)}
                 onGoToHistory={() => setActiveTab('history')}
+                onChangeFemaleStage={handleChangeFemaleStage}
               />
             )}
 
