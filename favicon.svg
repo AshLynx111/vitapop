@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Soft Cream-Apricot Rounded App Tile -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="#FFF3E0"/>
+  <!-- Cute Round Ears -->
+  <circle cx="34" cy="54" r="13" fill="#D9823B"/>
+  <circle cx="34" cy="54" r="7" fill="#F7C59F"/>
+  <circle cx="94" cy="54" r="13" fill="#D9823B"/>
+  <circle cx="94" cy="54" r="7" fill="#F7C59F"/>
+  <!-- Plump Caramel Capybara Head -->
+  <rect x="24" y="42" width="80" height="68" rx="34" fill="#F29F58"/>
+  <!-- Soft Cream Snout -->
+  <ellipse cx="64" cy="84" rx="25" ry="17" fill="#FFEAD2"/>
+  <!-- Mini Yuzu Tangerine & Leaf Balanced on Head -->
+  <circle cx="64" cy="30" r="15" fill="#FF9600"/>
+  <circle cx="59" cy="25" r="4" fill="#FFC800" opacity="0.8"/>
+  <path d="M64 16 C67 8, 78 8, 79 14 C73 18, 68 18, 64 16 Z" fill="#58CC02"/>
+  <!-- Chill Happy Eyes -->
+  <circle cx="44" cy="68" r="5.5" fill="#3C2A1E"/>
+  <circle cx="42.5" cy="66.2" r="2" fill="#FFFFFF"/>
+  <circle cx="84" cy="68" r="5.5" fill="#3C2A1E"/>
+  <circle cx="82.5" cy="66.2" r="2" fill="#FFFFFF"/>
+  <!-- Rosy Cheeks -->
+  <ellipse cx="35" cy="78" rx="6.5" ry="4" fill="#FF899E" opacity="0.65"/>
+  <ellipse cx="93" cy="78" rx="6.5" ry="4" fill="#FF899E" opacity="0.65"/>
+  <!-- Cute Nose & Smile -->
+  <ellipse cx="64" cy="78" rx="5.5" ry="3.8" fill="#5C3D28"/>
+  <path d="M56 86 Q60 91 64 86 Q68 91 72 86" stroke="#5C3D28" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+</svg>

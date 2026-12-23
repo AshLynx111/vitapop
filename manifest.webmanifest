@@ -1,0 +1,18 @@
+{
+  "name": "VitaPop 维小熊补给站",
+  "short_name": "VitaPop",
+  "description": "过敏不耐受避坑、拍照识别品牌成分表、随餐搭配与 .ics 日历提醒的闭环补剂管家",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#58CC02",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
