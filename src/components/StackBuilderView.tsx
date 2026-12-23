@@ -34,6 +34,7 @@ interface StackBuilderViewProps {
   synergies: SynergyAlert[];
   conflicts: ConflictAlert[];
   nutrientAudit: NutrientTotalSummary[];
+  calendarNeedsSync: boolean;
   onToggleSupplement: (supplementId: string, rec?: RecommendationResult) => void;
   onUpdateEntry: (supplementId: string, patch: Partial<StackEntry>) => void;
   onAddCustomProduct: (product: CustomProduct) => void;
@@ -43,6 +44,7 @@ interface StackBuilderViewProps {
   onOptimizeSlots: () => void;
   onRetakeQuiz: () => void;
   onGoToHistory: () => void;
+  onExportCalendar: () => void;
   onChangeFemaleStage: (stage: FemaleStage) => void;
 }
 
@@ -63,6 +65,7 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
   synergies,
   conflicts,
   nutrientAudit,
+  calendarNeedsSync,
   onToggleSupplement,
   onUpdateEntry,
   onAddCustomProduct,
@@ -72,6 +75,7 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
   onOptimizeSlots,
   onRetakeQuiz,
   onGoToHistory,
+  onExportCalendar,
   onChangeFemaleStage,
 }) => {
   const [search, setSearch] = useState('');
@@ -162,6 +166,35 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Smart Calendar Out-of-Sync Reminder Banner */}
+      {calendarNeedsSync && (
+        <div
+          className="duo-card-sm"
+          style={{
+            padding: '12px 16px',
+            background: '#FFF5CC',
+            borderColor: '#FFC800',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#5C3D00' }}>
+            🔄 <strong>方案已更新</strong>（今日闯关已自动同步）！点击右侧一键重新导出 `.ics`，固定 UID 会自动覆盖手机旧日程不重复。
+          </div>
+          <button
+            type="button"
+            className="duo-btn duo-btn-blue"
+            style={{ padding: '7px 14px', fontSize: 12.5 }}
+            onClick={onExportCalendar}
+          >
+            <CalendarPlus size={14} /> 一键更新系统日历 (.ics)
+          </button>
+        </div>
+      )}
 
       {/* Quick Female Stage Switcher (only shown for female users >= 12) */}
       {profile.sex === 'female' && profile.ageGroup !== 'under-12' && (

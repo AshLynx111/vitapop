@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   SlidersHorizontal,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { SLOT_META, SLOT_ORDER, SUPPLEMENTS_MAP } from '../data/supplements';
@@ -24,7 +25,7 @@ import type {
   TimeSlotId,
   UserProfile,
 } from '../types/supplement';
-import { downloadIcsFile, generateIcsContent, playPopChime } from '../utils/ics';
+import { playPopChime } from '../utils/ics';
 import { PillIllustration, VitaMascot } from './AnimeArt';
 
 interface HistoryInventoryViewProps {
@@ -35,8 +36,12 @@ interface HistoryInventoryViewProps {
   checkIns: DailyCheckIns;
   streakDays: number;
   reminders: ReminderSettings;
+  calendarNeedsSync: boolean;
+  calendarSynced: boolean;
   onUpdateRoutineTime: (slotId: TimeSlotId, time: string) => void;
   onUpdateReminders: (patch: Partial<ReminderSettings>) => void;
+  onExportCalendar: () => void;
+  onCancelCalendar: () => void;
   onRefillStock: (itemId: string, isCustom: boolean, addDays: number) => void;
   onRetakeQuiz: () => void;
   onNotifyToast: (msg: string) => void;
@@ -50,8 +55,12 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
   checkIns,
   streakDays,
   reminders,
+  calendarNeedsSync,
+  calendarSynced,
   onUpdateRoutineTime,
   onUpdateReminders,
+  onExportCalendar,
+  onCancelCalendar,
   onRefillStock,
   onRetakeQuiz,
   onNotifyToast,
@@ -123,17 +132,6 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
 
   const perfectDaysCount = last28Days.filter((d) => d.total > 0 && d.ratio >= 1).length;
 
-  const handleExportSystemCalendar = () => {
-    if (activeSlots.length === 0) {
-      onNotifyToast('药箱里还没有启用的补剂，先去「我的药箱」挑几款吧！');
-      return;
-    }
-    const ics = generateIcsContent(activeSlots, reminders, profile.nickname);
-    downloadIcsFile(ics, 'vitapop-daily-supplements.ics');
-    if (reminders.soundEnabled) playPopChime();
-    onNotifyToast(`📅 已导出 ${activeSlots.length} 个每日循环提醒 (.ics)，点击文件即可写入手机/电脑系统日历！`);
-  };
-
   const handleToggleBrowserNotify = async () => {
     if (!('Notification' in window)) {
       onNotifyToast('当前浏览器不支持系统通知，直接点击「一键导出到系统日历」更省心！');
@@ -190,11 +188,23 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
               <CalendarPlus size={24} />
             </div>
             <div>
-              <div style={{ fontWeight: 900, fontSize: 16 }}>
-                同步提醒到手机 / 电脑系统日历
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 900, fontSize: 16 }}>
+                  同步提醒到手机 / 电脑系统日历
+                </span>
+                {calendarNeedsSync && (
+                  <span className="duo-badge" style={{ background: '#FFF5CC', color: '#8A5600', fontSize: 11 }}>
+                    🔄 清单有变化，建议重新导出更新
+                  </span>
+                )}
+                {calendarSynced && (
+                  <span className="duo-badge" style={{ background: '#D7FFB8', color: '#2F7200', fontSize: 11 }}>
+                    ✓ 已同步最新方案
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 12.5, color: '#666666', fontWeight: 600, marginTop: 2 }}>
-                已打包 {activeSlots.length} 个每日循环时段（含剂量、随餐食物与避雷提示），支持 iPhone / Android / Google / Outlook 日历一键导入。
+                已打包 {activeSlots.length} 个每日循环时段（固定 UID，修改补剂后重新导入自动覆盖不重复）。
               </div>
             </div>
           </div>
@@ -202,10 +212,10 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="duo-btn duo-btn-blue"
-              onClick={handleExportSystemCalendar}
+              className={`duo-btn ${calendarNeedsSync ? 'duo-btn-gold' : 'duo-btn-blue'}`}
+              onClick={onExportCalendar}
             >
-              <Download size={16} /> 一键导出到系统日历 (.ics)
+              <Download size={16} /> {calendarNeedsSync ? '更新系统日历 (.ics)' : '一键导出到系统日历 (.ics)'}
             </button>
             <button
               type="button"
@@ -213,7 +223,7 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
               style={{ padding: '10px 14px', fontSize: 13 }}
               onClick={() => setShowCalOptions((v) => !v)}
             >
-              <SlidersHorizontal size={15} /> {showCalOptions ? '收起设置' : '调时间'}
+              <SlidersHorizontal size={15} /> {showCalOptions ? '收起管理' : '调时间 / 删除日程'}
             </button>
           </div>
         </div>
@@ -267,14 +277,38 @@ export const HistoryInventoryView: React.FC<HistoryInventoryViewProps> = ({
                 ))}
               </div>
 
-              <button
-                type="button"
-                className={`duo-btn ${reminders.browserNotificationsEnabled ? 'duo-btn-green' : ''}`}
-                style={{ padding: '6px 12px', fontSize: 12 }}
-                onClick={handleToggleBrowserNotify}
-              >
-                <Bell size={13} /> {reminders.browserNotificationsEnabled ? '网页通知已开启' : '开启电脑网页通知'}
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`duo-btn ${reminders.browserNotificationsEnabled ? 'duo-btn-green' : ''}`}
+                  style={{ padding: '6px 12px', fontSize: 12 }}
+                  onClick={handleToggleBrowserNotify}
+                >
+                  <Bell size={13} /> {reminders.browserNotificationsEnabled ? '网页通知已开启' : '开启电脑网页通知'}
+                </button>
+                <button
+                  type="button"
+                  className="duo-btn"
+                  style={{ padding: '6px 12px', fontSize: 12, color: '#EA2B2B', borderColor: '#FFD0D0', background: '#FFF5F5' }}
+                  onClick={onCancelCalendar}
+                >
+                  <Trash2 size={13} /> 导出取消日程 (.ics)
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 12,
+                padding: '9px 12px',
+                border: '1.5px solid #E5E5E5',
+                fontSize: 12,
+                color: '#555555',
+                lineHeight: 1.55,
+              }}
+            >
+              💡 <strong>如何 1 秒全删系统日历日程？</strong> 导入 `.ics` 时推荐在手机日历里新建一个独立分组「<strong>维小熊补剂</strong>」；以后想全清只需删除这一个日历分组即可（macOS 日历 / Outlook 也可直接点击上方「导出取消日程 .ics」批量移除）。
             </div>
           </div>
         )}

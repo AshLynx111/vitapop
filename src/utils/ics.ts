@@ -1,4 +1,5 @@
-import type { DailySlotPlan, ReminderSettings } from '../types/supplement';
+import { SLOT_META, SLOT_ORDER } from '../data/supplements';
+import type { DailySlotPlan, ReminderSettings, RoutineTimes } from '../types/supplement';
 
 function escapeIcsText(value: string): string {
   return value
@@ -39,6 +40,29 @@ function foldIcsLine(line: string): string {
   return chunks.join('\r\n');
 }
 
+/** Stable deterministic UID per time slot so re-importing updates existing calendar events instead of duplicating them! */
+export function getStableSlotUid(slotId: string): string {
+  return `vitapop-daily-${slotId}@vitapop.app`;
+}
+
+/** Deterministic fingerprint of current schedule + alarm settings to detect when system calendar needs re-sync */
+export function computeScheduleFingerprint(
+  slots: DailySlotPlan[],
+  settings: ReminderSettings
+): string {
+  const activePayload = slots
+    .filter((s) => s.entries.length > 0)
+    .map((s) => ({
+      slot: s.slotId,
+      time: s.time,
+      items: s.entries.map((e) => `${e.id}:${e.name}:${e.doseLabel}`),
+    }));
+  return JSON.stringify({
+    alarm: settings.icsAlarmMinutesBefore,
+    slots: activePayload,
+  });
+}
+
 export function generateIcsContent(
   slots: DailySlotPlan[],
   settings: ReminderSettings,
@@ -47,6 +71,7 @@ export function generateIcsContent(
   const activeSlots = slots.filter((s) => s.entries.length > 0);
   const now = new Date();
   const dtStamp = formatUtcStamp(now);
+  const sequence = Math.max(1, settings.icsSequence || 1);
   const calTitle = settings.calendarName || `VitaPop ${nickname ? nickname + '的' : ''}每日补剂提醒`;
 
   const lines: string[] = [
@@ -102,11 +127,13 @@ export function generateIcsContent(
 
     lines.push(
       'BEGIN:VEVENT',
-      `UID:vitapop-${slot.slotId}-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}@vitapop.app`,
+      `UID:${getStableSlotUid(slot.slotId)}`,
+      `SEQUENCE:${sequence}`,
       `DTSTAMP:${dtStamp}`,
       `DTSTART:${dtStart}`,
       `DTEND:${dtEnd}`,
       'RRULE:FREQ=DAILY',
+      'STATUS:CONFIRMED',
       `SUMMARY:${escapeIcsText(summary)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
       'BEGIN:VALARM',
@@ -114,6 +141,54 @@ export function generateIcsContent(
       'ACTION:DISPLAY',
       `DESCRIPTION:${escapeIcsText(`到点补充啦！${slot.label}：${suppSummary}`)}`,
       'END:VALARM',
+      'END:VEVENT'
+    );
+  }
+
+  lines.push('END:VCALENDAR');
+  return lines.map(foldIcsLine).join('\r\n') + '\r\n';
+}
+
+/**
+ * Generates an RFC 5545 METHOD:CANCEL .ics file for all 5 stable VitaPop slot UIDs.
+ * Importing this in macOS Calendar, Outlook, or compatible calendar apps cancels/removes
+ * previously imported VitaPop daily supplement events in one step.
+ */
+export function generateCancelIcsContent(
+  settings: ReminderSettings,
+  routineTimes?: Partial<RoutineTimes>
+): string {
+  const now = new Date();
+  const dtStamp = formatUtcStamp(now);
+  const cancelSeq = Math.max(2, (settings.icsSequence || 1) + 1);
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//VitaPop Supplement App//ZH-CN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:CANCEL',
+  ];
+
+  for (const slotId of SLOT_ORDER) {
+    const meta = SLOT_META[slotId];
+    const timeStr = routineTimes?.[slotId] || meta.defaultTime;
+    const [hhStr, mmStr] = timeStr.split(':');
+    const hh = Number(hhStr) || 8;
+    const mm = Number(mmStr) || 0;
+    const endTotalMin = hh * 60 + mm + 15;
+    const endH = Math.floor(endTotalMin / 60) % 24;
+    const endM = endTotalMin % 60;
+
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${getStableSlotUid(slotId)}`,
+      `SEQUENCE:${cancelSeq}`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART:${formatLocalDateTime(now, hh, mm)}`,
+      `DTEND:${formatLocalDateTime(now, endH, endM)}`,
+      'STATUS:CANCELLED',
+      `SUMMARY:${escapeIcsText(`💊 [${meta.label}] VitaPop 补剂提醒（已取消）`)}`,
       'END:VEVENT'
     );
   }
@@ -134,7 +209,7 @@ export function downloadIcsFile(content: string, filename = 'vitapop-supplement-
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Duolingo-inspired bright rising victory chime */
+/** Bright rising victory chime */
 export function playPopChime(): void {
   try {
     const AudioCtx =
@@ -142,7 +217,7 @@ export function playPopChime(): void {
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const notes = [523.25, 659.25, 783.99]; // C5 -> E5 -> G5 bright Duolingo-style triad!
+    const notes = [523.25, 659.25, 783.99];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

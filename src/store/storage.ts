@@ -60,6 +60,7 @@ export function createDefaultState(): AppState {
       browserNotificationsEnabled: false,
       soundEnabled: true,
       calendarName: 'VitaPop 维小熊每日补剂提醒',
+      icsSequence: 1,
     },
     xp: 50,
   };

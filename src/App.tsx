@@ -27,7 +27,13 @@ import type {
   TimeSlotId,
   UserProfile,
 } from './types/supplement';
-import { downloadIcsFile, generateIcsContent, playPopChime } from './utils/ics';
+import {
+  computeScheduleFingerprint,
+  downloadIcsFile,
+  generateCancelIcsContent,
+  generateIcsContent,
+  playPopChime,
+} from './utils/ics';
 import { AssessmentWizard } from './components/AssessmentWizard';
 import { HistoryInventoryView } from './components/HistoryInventoryView';
 import { StackBuilderView } from './components/StackBuilderView';
@@ -76,6 +82,19 @@ export function App() {
     () => buildDailySchedule(state.stack, state.profile, recommendations, state.customProducts),
     [state.stack, state.profile, recommendations, state.customProducts]
   );
+
+  const scheduleFingerprint = useMemo(
+    () => computeScheduleFingerprint(schedule, state.reminders),
+    [schedule, state.reminders]
+  );
+
+  const calendarNeedsSync =
+    Boolean(state.reminders.lastSyncedFingerprint) &&
+    state.reminders.lastSyncedFingerprint !== scheduleFingerprint;
+
+  const calendarSynced =
+    Boolean(state.reminders.lastSyncedFingerprint) &&
+    state.reminders.lastSyncedFingerprint === scheduleFingerprint;
 
   const todayKey = getTodayKey();
   const todayChecks = state.checkIns[todayKey] || {};
@@ -130,10 +149,40 @@ export function App() {
       showToast('药箱里还没有启用的补剂，先去「我的药箱」挑几款吧！');
       return;
     }
-    const ics = generateIcsContent(activeSlots, state.reminders, state.profile.nickname);
+    const nextSeq = (state.reminders.icsSequence || 0) + 1;
+    const updatedReminders: ReminderSettings = {
+      ...state.reminders,
+      icsSequence: nextSeq,
+      lastSyncedFingerprint: scheduleFingerprint,
+    };
+    const ics = generateIcsContent(activeSlots, updatedReminders, state.profile.nickname);
     downloadIcsFile(ics, 'vitapop-daily-supplements.ics');
+    setState((prev) => ({
+      ...prev,
+      reminders: updatedReminders,
+    }));
     if (state.reminders.soundEnabled) playPopChime();
-    showToast(`📅 已一键导出 ${activeSlots.length} 个每日随餐提醒 (.ics)，点击文件即可写入系统日历！`);
+    showToast(
+      `📅 已导出最新 ${activeSlots.length} 个每日提醒 (.ics，固定 UID 自动覆盖更新不重复)！`
+    );
+  };
+
+  const handleCancelSystemCalendar = () => {
+    const nextSeq = Math.max(2, (state.reminders.icsSequence || 1) + 1);
+    const ics = generateCancelIcsContent(
+      { ...state.reminders, icsSequence: nextSeq },
+      state.profile.routineTimes
+    );
+    downloadIcsFile(ics, 'vitapop-cancel-supplements.ics');
+    setState((prev) => ({
+      ...prev,
+      reminders: {
+        ...prev.reminders,
+        icsSequence: nextSeq,
+        lastSyncedFingerprint: undefined,
+      },
+    }));
+    showToast('🗑️ 已导出「取消日程 (.ics)」！macOS/Outlook 打开可批量取消；iPhone 建议直接删除「维小熊补剂」日历分组 1 秒全清。');
   };
 
   const handleChangeFemaleStage = (nextStage: FemaleStage) => {
@@ -519,6 +568,8 @@ export function App() {
                 schedule={schedule}
                 todayChecks={todayChecks}
                 streakDays={streakDays}
+                calendarNeedsSync={calendarNeedsSync}
+                calendarSynced={calendarSynced}
                 onToggleCheck={handleToggleCheck}
                 onCheckAllInSlot={handleCheckAllInSlot}
                 onExportCalendar={handleQuickExportCalendar}
@@ -535,6 +586,7 @@ export function App() {
                 synergies={synergies}
                 conflicts={conflicts}
                 nutrientAudit={nutrientAudit}
+                calendarNeedsSync={calendarNeedsSync}
                 onToggleSupplement={handleToggleSupplement}
                 onUpdateEntry={handleUpdateEntry}
                 onAddCustomProduct={handleAddCustomProduct}
@@ -544,6 +596,7 @@ export function App() {
                 onOptimizeSlots={handleOptimizeSlots}
                 onRetakeQuiz={() => setShowWizard(true)}
                 onGoToHistory={() => setActiveTab('history')}
+                onExportCalendar={handleQuickExportCalendar}
                 onChangeFemaleStage={handleChangeFemaleStage}
               />
             )}
@@ -557,8 +610,12 @@ export function App() {
                 checkIns={state.checkIns}
                 streakDays={streakDays}
                 reminders={state.reminders}
+                calendarNeedsSync={calendarNeedsSync}
+                calendarSynced={calendarSynced}
                 onUpdateRoutineTime={handleUpdateRoutineTime}
                 onUpdateReminders={handleUpdateReminders}
+                onExportCalendar={handleQuickExportCalendar}
+                onCancelCalendar={handleCancelSystemCalendar}
                 onRefillStock={handleRefillStock}
                 onRetakeQuiz={() => setShowWizard(true)}
                 onNotifyToast={showToast}

@@ -21,6 +21,8 @@ interface TodayDashboardViewProps {
   schedule: DailySlotPlan[];
   todayChecks: Record<string, boolean>;
   streakDays: number;
+  calendarNeedsSync: boolean;
+  calendarSynced: boolean;
   onToggleCheck: (itemId: string, isCustom: boolean) => void;
   onCheckAllInSlot: (items: Array<{ id: string; isCustom: boolean }>, markChecked: boolean) => void;
   onExportCalendar: () => void;
@@ -57,6 +59,8 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
   schedule,
   todayChecks,
   streakDays,
+  calendarNeedsSync,
+  calendarSynced,
   onToggleCheck,
   onCheckAllInSlot,
   onExportCalendar,
@@ -136,8 +140,17 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
           </div>
         </div>
 
-        <button type="button" className="duo-btn duo-btn-blue" onClick={onExportCalendar}>
-          <CalendarPlus size={15} /> 导出到系统日历 (.ics)
+        <button
+          type="button"
+          className={`duo-btn ${calendarNeedsSync ? 'duo-btn-gold' : 'duo-btn-blue'}`}
+          onClick={onExportCalendar}
+        >
+          <CalendarPlus size={15} />
+          {calendarNeedsSync
+            ? '🔄 方案已变，更新日历 (.ics)'
+            : calendarSynced
+              ? '✓ 系统日历已同步'
+              : '导出到系统日历 (.ics)'}
         </button>
       </div>
 

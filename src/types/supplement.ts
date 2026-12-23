@@ -273,6 +273,8 @@ export interface ReminderSettings {
   browserNotificationsEnabled: boolean;
   soundEnabled: boolean;
   calendarName: string;
+  icsSequence?: number;
+  lastSyncedFingerprint?: string;
 }
 
 export type DailyCheckIns = Record<string, Record<string, boolean>>;
