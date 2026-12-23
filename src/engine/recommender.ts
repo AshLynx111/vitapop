@@ -614,6 +614,38 @@ export function auditCumulativeNutrients(
   });
 }
 
+/**
+ * Build a conflict-free stack STRICTLY from the supplement IDs the user actually owns/selected.
+ * Never invents or forces unowned supplements into Today's Quest!
+ */
+export function buildOwnedStack(
+  ownedIds: string[],
+  recommendations: RecommendationResult[],
+  profile?: UserProfile,
+  existingStack: StackEntry[] = []
+): StackEntry[] {
+  if (profile?.ageGroup === 'under-12') return [];
+  const recMap = new Map(recommendations.map((r) => [r.supplementId, r]));
+  const existingMap = new Map(existingStack.map((e) => [e.supplementId, e]));
+  const uniqueIds = Array.from(new Set(ownedIds)).filter((id) => Boolean(SUPPLEMENTS_MAP[id]));
+
+  const entries: StackEntry[] = uniqueIds.map((id) => {
+    const spec = SUPPLEMENTS_MAP[id];
+    const rec = recMap.get(id);
+    const prev = existingMap.get(id);
+    return {
+      supplementId: id,
+      enabled: !rec?.blockedBySafety,
+      customDose: prev?.customDose || rec?.personalizedDose || spec.defaultDose,
+      slot: prev?.slot || spec.preferredSlot,
+      remainingServings: prev?.remainingServings ?? spec.defaultSupplyDays,
+      totalServings: prev?.totalServings ?? spec.defaultSupplyDays,
+    };
+  });
+
+  return optimizeStackSlots(entries, profile);
+}
+
 export function buildInitialStack(
   recommendations: RecommendationResult[],
   profile?: UserProfile
@@ -930,7 +962,7 @@ function inferCustomFoodsAndAvoid(
       { name: '溏心蛋 / 牛油果', iconKey: 'avocado', reason: '成分表含脂溶性营养素，随含优质脂肪正餐吸收更佳' },
       { name: '原味坚果 / 橄榄油热菜', iconKey: 'nuts', reason: '天然膳食油脂帮助脂溶性成分乳化吸收' }
     );
-    avoid.push({ name: '纯空腹喝水', gapHint: '改至随餐', reason: '缺乏膳食脂肪刺激胆汁分泌' });
+    avoid.push({ name: '纯空腹白开水', gapHint: '改至随餐', reason: '缺乏膳食脂肪刺激胆汁分泌，脂溶性吸收率会明显下降' });
   }
   if (hasIron) {
     rawFoods.push({ name: '鲜橙 / 猕猴桃', iconKey: 'citrus', reason: '维 C 促进成分表中的铁元素吸收' });

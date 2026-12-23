@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Ban,
   CalendarPlus,
+  Camera,
   Check,
   CheckCheck,
+  ListChecks,
   Star,
   Utensils,
 } from 'lucide-react';
@@ -27,6 +30,7 @@ interface TodayDashboardViewProps {
   onCheckAllInSlot: (items: Array<{ id: string; isCustom: boolean }>, markChecked: boolean) => void;
   onExportCalendar: () => void;
   onGoToStack: () => void;
+  onOpenOwnedPicker: () => void;
 }
 
 function getNextUpcomingSlot(
@@ -65,6 +69,7 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
   onCheckAllInSlot,
   onExportCalendar,
   onGoToStack,
+  onOpenOwnedPicker,
 }) => {
   const activeSlots = useMemo(() => schedule.filter((s) => s.entries.length > 0), [schedule]);
   const allActiveItems = useMemo(() => activeSlots.flatMap((s) => s.entries), [activeSlots]);
@@ -304,14 +309,22 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
           </button>
         </div>
       ) : activeSlots.length === 0 ? (
-        <div className="duo-card" style={{ padding: 36, textAlign: 'center' }}>
-          <h3 style={{ fontSize: 18, marginBottom: 8 }}>还没有安排今日补剂</h3>
-          <p style={{ fontSize: 13.5, color: '#777777', marginBottom: 16 }}>
-            前往「我的药箱」启用推荐补剂或录入自购品牌成分表吧！
+        <div className="duo-card" style={{ padding: 28, textAlign: 'center', background: 'linear-gradient(135deg, #FAFFF5 0%, #FFFFFF 60%, #F4FBFF 100%)' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+            <VitaMascot mood="happy" size={102} className="animate-float" />
+          </div>
+          <h3 style={{ fontSize: 20, marginBottom: 8 }}>先把你手头已经买的补剂放进药箱吧！</h3>
+          <p style={{ fontSize: 13.5, color: '#666666', lineHeight: 1.6, maxWidth: 520, margin: '0 auto 18px', fontWeight: 600 }}>
+            维小熊不会自作主张假定你吃什么～把你桌上正在吃的补剂勾出来，或者直接拍照录入你的品牌瓶，我立刻帮你排好<strong>什么时候吃、配什么食物吸收最好、绝对不能和什么一起吃</strong>！
           </p>
-          <button type="button" className="duo-btn duo-btn-green" onClick={onGoToStack}>
-            打开我的药箱
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="duo-btn duo-btn-green" onClick={onOpenOwnedPicker}>
+              <ListChecks size={16} /> 勾选我手头已有的补剂
+            </button>
+            <button type="button" className="duo-btn duo-btn-blue" onClick={onGoToStack}>
+              <Camera size={16} /> 拍照 / 录入我买的品牌瓶
+            </button>
+          </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -446,44 +459,89 @@ export const TodayDashboardView: React.FC<TodayDashboardViewProps> = ({
                     })}
                   </div>
 
-                  {slot.recommendedFoods.length > 0 && (
+                  {/* Clear 2-Column Food Pairing & Do-Not-Mix Avoidance Strip */}
+                  {(slot.recommendedFoods.length > 0 || slot.avoidNotes.length > 0) && (
                     <div
+                      className="grid-2"
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                        paddingTop: 10,
+                        gap: 10,
+                        paddingTop: 12,
                         borderTop: '2px dashed #EEEEEE',
                       }}
                     >
-                      <span
+                      <div
                         style={{
-                          fontSize: 12,
-                          fontWeight: 800,
-                          color: '#58CC02',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
+                          background: '#FAFFF5',
+                          border: '1.5px solid #D7FFB8',
+                          borderRadius: 14,
+                          padding: '10px 12px',
                         }}
                       >
-                        <Utensils size={13} /> 随餐搭配：
-                      </span>
-                      {slot.recommendedFoods.slice(0, 3).map((food) => (
-                        <span
-                          key={food.name}
-                          className="duo-badge"
-                          style={{ background: '#F7F7F7', border: '1.5px solid #E5E5E5', padding: '3px 9px 3px 5px' }}
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 900,
+                            color: '#2F7200',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            marginBottom: 7,
+                          }}
                         >
-                          <FoodIllustration iconKey={food.iconKey} size={20} />
-                          {food.name}
-                        </span>
-                      ))}
-                      {slot.avoidNotes[0] && (
-                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#EA2B2B', marginLeft: 'auto' }}>
-                          🚫 避开：{slot.avoidNotes[0].name}（{slot.avoidNotes[0].gapHint}）
-                        </span>
-                      )}
+                          <Utensils size={13} /> 随餐配这些吸收更好
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {slot.recommendedFoods.slice(0, 3).map((food) => (
+                            <span
+                              key={food.name}
+                              className="duo-badge"
+                              style={{ background: '#FFFFFF', border: '1.5px solid #D7FFB8', padding: '3px 9px 3px 5px', fontSize: 11.5 }}
+                              title={food.reason}
+                            >
+                              <FoodIllustration iconKey={food.iconKey} size={19} />
+                              {food.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          background: slot.avoidNotes.length > 0 ? '#FFF5F5' : '#FAFAFA',
+                          border: `1.5px solid ${slot.avoidNotes.length > 0 ? '#FFD0D0' : '#EEEEEE'}`,
+                          borderRadius: 14,
+                          padding: '10px 12px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 900,
+                            color: slot.avoidNotes.length > 0 ? '#EA2B2B' : '#777777',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            marginBottom: 6,
+                          }}
+                        >
+                          <Ban size={13} /> 避雷！不能一起吃的食物/饮品
+                        </div>
+                        {slot.avoidNotes.length === 0 ? (
+                          <div style={{ fontSize: 11.5, color: '#666666', fontWeight: 600 }}>
+                            这个时段比较温和百搭，温水或正常随餐吃即可！
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            {slot.avoidNotes.map((avoid) => (
+                              <div key={avoid.name} style={{ fontSize: 11.5, lineHeight: 1.4, color: '#555555' }}>
+                                <strong style={{ color: '#EA2B2B' }}>🚫 {avoid.name}</strong>
+                                <span style={{ color: '#8A5600', fontWeight: 800 }}>（{avoid.gapHint}）</span>
+                                ：{avoid.reason}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

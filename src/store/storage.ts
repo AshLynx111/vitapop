@@ -1,8 +1,7 @@
 import { SLOT_META } from '../data/supplements';
-import { buildInitialStack, evaluateRecommendations } from '../engine/recommender';
 import type { AppState, UserProfile } from '../types/supplement';
 
-const STORAGE_KEY = 'vitapop_supplement_state_v3';
+const STORAGE_KEY = 'vitapop_supplement_state_v4';
 
 export function getTodayKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -48,11 +47,9 @@ export function createDefaultProfile(): UserProfile {
 
 export function createDefaultState(): AppState {
   const profile = createDefaultProfile();
-  const recs = evaluateRecommendations(profile);
-  const stack = buildInitialStack(recs, profile);
   return {
     profile,
-    stack,
+    stack: [], // Never assume user owns supplements before they pick or scan them!
     customProducts: [],
     checkIns: {},
     reminders: {
@@ -70,6 +67,7 @@ export function loadAppState(): AppState {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('vitapop_supplement_state_v3') ||
       localStorage.getItem('vitapop_supplement_state_v2') ||
       localStorage.getItem('vitapop_supplement_state_v1');
     if (!raw) return createDefaultState();
@@ -90,7 +88,7 @@ export function loadAppState(): AppState {
           ...(parsed.profile?.routineTimes || {}),
         },
       },
-      stack: Array.isArray(parsed.stack) && parsed.stack.length > 0 ? parsed.stack : fallback.stack,
+      stack: Array.isArray(parsed.stack) ? parsed.stack : [],
       customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
       checkIns: parsed.checkIns && typeof parsed.checkIns === 'object' ? parsed.checkIns : {},
       reminders: {

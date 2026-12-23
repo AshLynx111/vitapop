@@ -42,6 +42,7 @@ interface StackBuilderViewProps {
   onUpdateCustomProduct: (id: string, patch: Partial<CustomProduct>) => void;
   onDeleteCustomProduct: (id: string) => void;
   onOptimizeSlots: () => void;
+  onClearBuiltInStack: () => void;
   onRetakeQuiz: () => void;
   onGoToHistory: () => void;
   onExportCalendar: () => void;
@@ -73,6 +74,7 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
   onUpdateCustomProduct,
   onDeleteCustomProduct,
   onOptimizeSlots,
+  onClearBuiltInStack,
   onRetakeQuiz,
   onGoToHistory,
   onExportCalendar,
@@ -134,10 +136,10 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
               <span className="duo-badge" style={{ background: '#D7FFB8', color: '#2F7200' }}>
-                <Sparkles size={13} /> 已为 {profile.nickname} 定制
+                <Sparkles size={13} /> {profile.nickname} 的私人药箱
               </span>
               <span className="duo-badge" style={{ background: '#DDF4FF', color: '#1899D6' }}>
-                启用 {activeStack.length} 款推荐 + {activeCustomCount} 瓶自购品牌
+                手头已有 {activeStack.length} 款常见单方 + {activeCustomCount} 瓶自购品牌
               </span>
               {profile.ageGroup === '12-17' && (
                 <span className="duo-badge" style={{ background: '#FFF5CC', color: '#8A5600' }}>
@@ -159,7 +161,7 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="duo-btn" onClick={onRetakeQuiz}>
-            <RefreshCw size={15} /> 修改画像与过敏项
+            <RefreshCw size={15} /> 重新勾选手头补剂 / 过敏项
           </button>
           <button type="button" className="duo-btn duo-btn-green" onClick={onGoToHistory}>
             <CalendarPlus size={15} /> 导出系统日历
@@ -376,23 +378,35 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
         </div>
       </div>
 
-      {/* Active Recommended Stack */}
+      {/* Active Owned Stack */}
       <div className="duo-card" style={{ padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
           <div>
-            <h3 style={{ fontSize: 18 }}>📦 推荐方案清单（可微调每日剂量与时段）</h3>
+            <h3 style={{ fontSize: 18 }}>📦 我手头正在吃的常见补剂（可调剂量与时段）</h3>
             <p style={{ fontSize: 12.5, color: '#777777', marginTop: 2 }}>
-              点击「智能重排最佳时段」可自动完成矿物质错峰与敏感胃随餐排班
+              仅包含你亲自添加的补剂，点击「智能重排最佳时段」可自动完成矿物质错峰与随餐排班
             </p>
           </div>
-          <button type="button" className="duo-btn duo-btn-green" onClick={onOptimizeSlots}>
-            <Wand2 size={15} /> 智能重排最佳时段
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {activeStack.length > 0 && (
+              <button
+                type="button"
+                className="duo-btn"
+                style={{ padding: '8px 12px', fontSize: 12.5, color: '#EA2B2B', borderColor: '#FFD0D0' }}
+                onClick={onClearBuiltInStack}
+              >
+                <Trash2 size={14} /> 清空清单
+              </button>
+            )}
+            <button type="button" className="duo-btn duo-btn-green" onClick={onOptimizeSlots}>
+              <Wand2 size={15} /> 智能重排最佳时段
+            </button>
+          </div>
         </div>
 
         {activeStack.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#777777', fontWeight: 700 }}>
-            当前没有启用系统推荐单方，可以从下方 16 种补剂百科中自由加入！
+          <div style={{ padding: 20, textAlign: 'center', color: '#777777', fontWeight: 700, background: '#F7F7F7', borderRadius: 14 }}>
+            还没有勾选常见单方～你可以直接在上方拍照录入你买的品牌瓶，或在下方 16 种补剂列表里点「+ 我有这款」加入药箱！
           </div>
         ) : (
           <div className="grid-2">
@@ -489,9 +503,9 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
       <div className="duo-card" style={{ padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div>
-            <h3 style={{ fontSize: 18 }}>📚 全部补剂评分与科学百科（共 {SUPPLEMENTS.length} 种）</h3>
+            <h3 style={{ fontSize: 18 }}>📚 常见补剂速选 & 选购参考（共 {SUPPLEMENTS.length} 种）</h3>
             <p style={{ fontSize: 12.5, color: '#777777', marginTop: 2 }}>
-              已结合你的画像与过敏/不耐受情况排序
+              手头已有某款就点「+ 我有这款」加入药箱排班；还没买也可以按标签当选购参考（绝不自动塞进闯关）
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -572,11 +586,11 @@ export const StackBuilderView: React.FC<StackBuilderViewProps> = ({
                       '安全拦截'
                     ) : inStack ? (
                       <>
-                        <Check size={14} strokeWidth={3} /> 已在方案
+                        <Check size={14} strokeWidth={3} /> 已在药箱
                       </>
                     ) : (
                       <>
-                        <Plus size={14} strokeWidth={3} /> 加入方案
+                        <Plus size={14} strokeWidth={3} /> 我有这款
                       </>
                     )}
                   </button>

@@ -12,7 +12,7 @@ import { SUPPLEMENTS_MAP } from './data/supplements';
 import {
   analyzeStackInteractions,
   buildDailySchedule,
-  buildInitialStack,
+  buildOwnedStack,
   evaluateRecommendations,
   optimizeStackSlots,
 } from './engine/recommender';
@@ -191,39 +191,17 @@ export function App() {
     const recMap = new Map(freshRecs.map((r) => [r.supplementId, r]));
 
     setState((prev) => {
-      // Automatically disable newly blocked items (e.g. Curcumin in pregnancy) and refresh personalized doses
+      // Strictly adjust ONLY the user's owned supplements (never inject unowned pills!)
       const updated = prev.stack.map((entry) => {
         const rec = recMap.get(entry.supplementId);
         if (!rec) return entry;
         if (rec.blockedBySafety) return { ...entry, enabled: false };
         return { ...entry, customDose: rec.personalizedDose };
       });
-      // For pregnancy/breastfeeding/menstruation/TTC, ensure top essential (e.g. Folate/DHA/Iron) is ready if user has < 5 active
-      const activeCount = updated.filter((s) => s.enabled).length;
-      const existingIds = new Set(updated.map((s) => s.supplementId));
-      const extras: StackEntry[] = [];
-      if (nextStage !== 'none' && activeCount < 5) {
-        for (const r of freshRecs.filter((x) => !x.blockedBySafety && x.tier === 'essential')) {
-          if (activeCount + extras.length >= 5) break;
-          if (!existingIds.has(r.supplementId)) {
-            const spec = SUPPLEMENTS_MAP[r.supplementId];
-            if (spec) {
-              extras.push({
-                supplementId: spec.id,
-                enabled: true,
-                customDose: r.personalizedDose,
-                slot: spec.preferredSlot,
-                remainingServings: spec.defaultSupplyDays,
-                totalServings: spec.defaultSupplyDays,
-              });
-            }
-          }
-        }
-      }
       return {
         ...prev,
         profile: nextProfile,
-        stack: optimizeStackSlots([...updated, ...extras], nextProfile),
+        stack: optimizeStackSlots(updated, nextProfile),
       };
     });
 
@@ -235,12 +213,16 @@ export function App() {
       breastfeeding: '🍼 哺乳期护航',
     };
     if (state.reminders.soundEnabled) playPopChime();
-    showToast(`🌸 已切换至「${stageNames[nextStage]}」，安全禁忌与推荐剂量已自动同步！`);
+    showToast(`🌸 已切换至「${stageNames[nextStage]}」，已为你手头的补剂同步安全禁忌与排班！`);
   };
 
-  const handleCompleteAssessment = (newProfile: UserProfile) => {
+  const handleCompleteAssessment = (
+    newProfile: UserProfile,
+    ownedIds: string[],
+    openCabinetAfter = false
+  ) => {
     const recs = evaluateRecommendations(newProfile);
-    const newStack = buildInitialStack(recs, newProfile);
+    const newStack = buildOwnedStack(ownedIds, recs, newProfile, state.stack);
     setState((prev) => ({
       ...prev,
       profile: newProfile,
@@ -248,9 +230,21 @@ export function App() {
       xp: prev.xp + 30,
     }));
     setShowWizard(false);
-    setActiveTab('today');
+    setActiveTab(openCabinetAfter || (newStack.length === 0 && state.customProducts.length === 0) ? 'stack' : 'today');
     if (state.reminders.soundEnabled) playPopChime();
-    showToast(`✨ 太棒了！已为 ${newProfile.nickname} 生成专属避坑方案（+30 宝石）！`);
+    if (newStack.length > 0) {
+      showToast(`✨ 已为你的 ${newStack.length} 款自有补剂完成智能错峰排班与随餐避雷（+30 宝石）！`);
+    } else {
+      showToast('📷 进入「我的药箱」，直接拍照录入或勾选你手头已有的补剂吧！');
+    }
+  };
+
+  const handleClearBuiltInStack = () => {
+    setState((prev) => ({
+      ...prev,
+      stack: [],
+    }));
+    showToast('已清空常见单方清单，只保留你亲自添加的补剂！');
   };
 
   const handleToggleSupplement = (supplementId: string, rec?: RecommendationResult) => {
@@ -527,10 +521,10 @@ export function App() {
                 profile: { ...prev.profile, completedOnboarding: true },
               }));
               setShowWizard(false);
-              setActiveTab('today');
+              setActiveTab('stack');
             }}
           >
-            跳过评测，直接进入闯关 →
+            跳过引导，直接去我的药箱 →
           </button>
         )}
       </header>
@@ -557,6 +551,7 @@ export function App() {
         {showWizard ? (
           <AssessmentWizard
             initialProfile={state.profile}
+            initialOwnedIds={state.stack.filter((s) => s.enabled).map((s) => s.supplementId)}
             onComplete={handleCompleteAssessment}
             onCancel={state.profile.completedOnboarding ? () => setShowWizard(false) : undefined}
           />
@@ -574,6 +569,7 @@ export function App() {
                 onCheckAllInSlot={handleCheckAllInSlot}
                 onExportCalendar={handleQuickExportCalendar}
                 onGoToStack={() => setActiveTab('stack')}
+                onOpenOwnedPicker={() => setShowWizard(true)}
               />
             )}
 
@@ -594,6 +590,7 @@ export function App() {
                 onUpdateCustomProduct={handleUpdateCustomProduct}
                 onDeleteCustomProduct={handleDeleteCustomProduct}
                 onOptimizeSlots={handleOptimizeSlots}
+                onClearBuiltInStack={handleClearBuiltInStack}
                 onRetakeQuiz={() => setShowWizard(true)}
                 onGoToHistory={() => setActiveTab('history')}
                 onExportCalendar={handleQuickExportCalendar}
